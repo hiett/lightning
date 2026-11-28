@@ -3,10 +3,7 @@ import { graphql, useRelayEnvironment } from "react-relay";
 import { requestSubscription } from "relay-runtime";
 import type { LiveTasksSubscription } from "./__generated__/LiveTasksSubscription.graphql";
 
-// A subscription in lightning is a live query: the server re-executes it
-// whenever a resource it read is invalidated, and pushes the whole result. The
-// operation itself is an ordinary GraphQL subscription, so relay-compiler and
-// the Relay store treat it like any other.
+// A live query: onNext gets the full result each time the tasks change.
 const liveSubscription = graphql`
   subscription LiveTasksSubscription {
     tasks(first: 100) {

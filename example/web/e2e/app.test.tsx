@@ -1,21 +1,4 @@
-/**
- * The end-to-end acceptance test for the whole refactor.
- *
- * It mounts the real Relay components — the ones relay-compiler compiled
- * against the exported schema.graphql — in jsdom, points them at a running
- * lightning server over the live-query websocket, and drives them the way a
- * person would: read the list, load another page, refetch a node by its global
- * id, add a task, and watch a live query notice.
- *
- * Nothing here is mocked. The server is the example server, the network layer
- * is @hiett/lightning-relay talking the diff protocol, and the queries are the
- * generated artifacts.
- *
- * Run it with the server up:
- *
- *   cd example && go run ./cmd/server      # terminal one
- *   cd example/web && npm run e2e          # terminal two
- */
+// Needs the example server running: cd example && go run ./cmd/server
 
 import { StrictMode, Suspense } from "react";
 import { act } from "react";
@@ -85,8 +68,6 @@ describe("the example Relay app", () => {
   let environment: Environment;
 
   beforeAll(async () => {
-    // Fail loudly and early if the server is not up, rather than timing out
-    // inside a render.
     await http(`{ __typename }`).catch((cause) => {
       throw new Error(
         `the example server is not answering at ${HTTP_URL}. Start it with ` +
@@ -130,29 +111,22 @@ describe("the example Relay app", () => {
   it("renders a paginated list, loads more, and appends after a mutation", async () => {
     await mount(<TaskList />);
 
-    // The root query resolved and the viewer rendered.
     await until("the list to render", () => text().includes("Signed in as Ada"));
 
-    // usePaginationFragment asked for the first page only.
     await until("the first page", () => text().includes("Write the schema"));
     expect(text()).not.toContain("Make it live");
 
     const loadMore = container.querySelector("button");
     expect(loadMore?.textContent).toBe("Load more");
 
-    // Paginating forward fetches the next page and appends it.
     await act(async () => {
       loadMore!.click();
     });
     await until("the second page", () => text().includes("Make it live"));
 
-    // The interface resolved to concrete types: a User owner shows an email, a
-    // Team owner shows a member count.
     expect(text()).toContain("ada@example.com");
     expect(text()).toContain("people)");
 
-    // Adding a task splices it into the connection through @appendNode, with no
-    // refetch of the list.
     const title = `e2e ${Date.now()}`;
     const input = container.querySelector("input:not([type=checkbox])") as HTMLInputElement;
     const form = container.querySelector("form") as HTMLFormElement;
@@ -166,8 +140,6 @@ describe("the example Relay app", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
-    // The Add button is enabled only once React has the typed title, which is
-    // also the check that the input event reached the component.
     const add = Array.from(container.querySelectorAll("button")).find(
       (button) => button.textContent === "Add",
     ) as HTMLButtonElement;
@@ -181,8 +153,7 @@ describe("the example Relay app", () => {
   });
 
   it("toggles a task through a mutation and shows the new state", async () => {
-    // The third seeded task is not done, and is on the first page, so this does
-    // not depend on how many tasks earlier runs left behind.
+    // Seeded on the first page; reset to not done in case an earlier run toggled it.
     const title = "Wire up relay-compiler";
     await http(
       `mutation Reset($id: ID!) { setTaskDone(id: $id, done: false) { id } }`,
@@ -193,7 +164,6 @@ describe("the example Relay app", () => {
     await until("the list to render", () => text().includes("Signed in as Ada"));
     await until("the task to be on screen", () => text().includes(title));
 
-    // Find its checkbox by walking up from the label that holds the title.
     const row = Array.from(container.querySelectorAll("li")).find((li) =>
       li.textContent?.includes(title),
     );
@@ -213,7 +183,6 @@ describe("the example Relay app", () => {
       return (current?.querySelector("input[type=checkbox]") as HTMLInputElement)?.checked === true;
     });
 
-    // And the server agrees, not just the store.
     const server = (await http(`{ tasks(first: 100) { edges { node { title done } } } }`)) as {
       tasks: { edges: { node: { title: string; done: boolean } }[] };
     };
@@ -225,8 +194,6 @@ describe("the example Relay app", () => {
     await mount(<TaskList />);
     await until("the list to render", () => text().includes("Write the schema"));
 
-    // Take a global id straight from the server and refetch it through the
-    // generated @refetchable query, which is what requires Node and node(id:).
     const first = (await http(`{ tasks(first: 1) { edges { node { id title } } } }`)) as {
       tasks: { edges: { node: { id: string; title: string } }[] };
     };
@@ -263,14 +230,12 @@ describe("the example Relay app", () => {
 
     const pushesNow = () => Number(/(\d+) push/.exec(text())?.[1] ?? 0);
 
-    // The subscription's first payload is a complete snapshot.
     await until("the first live payload", () => pushesNow() > 0);
 
     const before = pushesNow();
     expect(before).toBeGreaterThan(0);
 
-    // Change the data over plain HTTP — a different connection entirely, so
-    // nothing but the server's own invalidation can carry the news.
+    // Over HTTP, so only the server's invalidation can reach the live query.
     const title = `e2e live ${Date.now()}`;
     const viewer = (await http(`{ viewer { id } }`)).viewer as { id: string };
     await http(

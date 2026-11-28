@@ -15,10 +15,6 @@ const rootQuery = graphql`
   }
 `;
 
-// @connection is what makes this a paginated list Relay can append to. It
-// requires the field to be a Relay connection — edges { node cursor } and
-// pageInfo { hasNextPage endCursor } — with first and after arguments, which
-// is exactly what schemabuilder.Paginated generates.
 const listFragment = graphql`
   fragment TaskList_query on Query
   @argumentDefinitions(count: { type: "Int", defaultValue: 3 }, cursor: { type: "String" })
@@ -89,8 +85,6 @@ function Tasks({ query, viewerId }: { query: TaskList_query$key; viewerId: strin
             variables: { title, ownerId: viewerId, connections: [connectionId] },
             onCompleted: () => setTitle(""),
             onError: (error) => {
-              // Surfacing the failure beats an input that silently does
-              // nothing; a real application would show it properly.
               console.error("addTask failed", error);
             },
           });

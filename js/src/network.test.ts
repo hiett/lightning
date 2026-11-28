@@ -14,11 +14,6 @@ import {
 import type { ClientEnvelope } from "./protocol.js";
 import { fakeTransport } from "./testing/fakeWebSocket.js";
 
-/**
- * These drive the network layer through Relay's own `execute`, so what is
- * asserted is what Relay would actually be handed: a complete GraphQLResponse
- * per change, assembled from the diffs the server sent.
- */
 beforeEach(() => {
   vi.useFakeTimers();
 });
@@ -120,9 +115,6 @@ describe("a query", () => {
       },
     ]);
 
-    // The first update of a subscription is always a complete snapshot, so one
-    // frame is a whole answer; anything after it is a live-query update this
-    // caller did not ask for.
     transport.last().emit({
       id: "0",
       type: "update",
@@ -149,8 +141,6 @@ describe("a query", () => {
   });
 
   it("waits for a socket rather than failing when one is not up yet", async () => {
-    // Unlike a mutation, a query is safe to replay, so it is held and sent on
-    // whatever socket opens next.
     const { transport, network } = build();
 
     const pending = network.execute(request("Q", "query"), {}, {}).toPromise();
@@ -162,10 +152,7 @@ describe("a query", () => {
     await expect(pending).resolves.toEqual({ data: { n: 1 } });
   });
 
-  it("rejects rather than hanging for ever when no socket appears", async () => {
-    // The transport is down and staying down. A promise that never settles is
-    // a spinner with no end and no error, which is the one outcome an
-    // application cannot render.
+  it("times out when no socket appears, and is not sent once one does", async () => {
     const { transport, network } = build({ queryTimeoutMs: 1_000 });
     await flush();
 
@@ -175,8 +162,6 @@ describe("a query", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     await settled;
 
-    // And it let go of the subscription on the way out, so the socket that
-    // eventually opens does not replay a query nobody is waiting for any more.
     transport.last().openSocket();
     expect(frames(transport.last().sent)).toEqual([]);
   });
@@ -199,8 +184,6 @@ describe("a query", () => {
   });
 
   it("reports a payload that is not an object as an error", async () => {
-    // {data: null} with no errors is the shape Relay throws on, and its throw
-    // says nothing about where the trouble came from.
     const { transport, network } = await buildOpen();
 
     const pending = network.execute(request("Q", "query"), {}, {}).toPromise();
@@ -232,9 +215,6 @@ describe("a mutation", () => {
       },
     ]);
 
-    // A result is a complete payload wrapped as a replacement -- the server
-    // diffs it against nothing -- so handing Relay the wrapper would give it a
-    // one-element list where the data should be.
     transport.last().emit({
       id: "0",
       type: "result",
@@ -266,8 +246,6 @@ describe("a mutation", () => {
   });
 
   it("refuses uploadables rather than dropping the files", async () => {
-    // commitMutation({uploadables}) would otherwise send the mutation with the
-    // files silently missing, and the server would apply it.
     const { transport, network } = await buildOpen();
     const file = new Blob(["x"]);
 
@@ -309,8 +287,6 @@ describe("a live query", () => {
       message: { users: { $: [[0, 2], -1], "2": [{ name: "carol" }] } },
     });
 
-    // Relay is never shown a diff: the second emission is the whole payload,
-    // with the appended element merged into what was accumulated.
     expect(emitted.values).toEqual([
       { data: { users: [{ name: "bob" }, { name: "alice" }] } },
       {
@@ -337,8 +313,6 @@ describe("a live query", () => {
       data: { user: { name: "bob", tags: ["a"] } },
     });
 
-    // Relay owns what it was handed and may normalize it destructively, so the
-    // accumulated payload cannot be the same object.
     const handed = dataOf(emitted.values[0] as GraphQLResponse);
     delete handed["user"];
 
@@ -348,8 +322,6 @@ describe("a live query", () => {
       message: { user: { name: "alice" } },
     });
 
-    // The diff mentions only `name`, so `tags` can only have come from a merge
-    // state that survived the caller's meddling.
     expect(emitted.values[1]).toEqual({
       data: { user: { name: "alice", tags: ["a"] } },
     });
@@ -370,9 +342,6 @@ describe("a live query", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     transport.last().openSocket();
 
-    // The server kept no session, so this is a fresh snapshot against an empty
-    // previous value. Merging it onto the old payload would leave `b` behind,
-    // describing a state nobody has.
     transport.last().emit({ id: "0", type: "update", message: [{ a: 9 }] });
 
     expect(emitted.values).toEqual([

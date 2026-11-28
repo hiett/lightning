@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { merge, toJson, type JsonValue, type MergeValue } from "./merge.js";
 
-/**
- * Each diff is what the server's differ (live/diff.go) sends for `previous`
- * and `next`, and merging it onto `previous` must give `next`.
- */
+// Each diff is what live/diff.go sends for `previous` -> `next`.
 const groundTruth: ReadonlyArray<{
   name: string;
   previous: JsonValue;
@@ -13,11 +10,8 @@ const groundTruth: ReadonlyArray<{
   next: JsonValue;
 }> = [
   {
-    name: "doc: map example",
+    name: "map: change, delete and add fields",
     previous: { address: { city: "sf", state: "ca" }, age: 30, name: "bob" },
-    // Note `friends`, a field that did not exist before: a new field is a
-    // replacement like any other, so the array is wrapped and arrives as
-    // [["bob", "charlie"]] rather than bare.
     diff: {
       address: { city: "oakland" },
       age: [],
@@ -31,13 +25,13 @@ const groundTruth: ReadonlyArray<{
     },
   },
   {
-    name: "doc: reordering example",
+    name: "list: compressed reorder plus a new item",
     previous: [0, 1, 2, 3],
     diff: { $: [[1, 3], -1], "3": 4 },
     next: [1, 2, 3, 4],
   },
   {
-    name: "doc: id example",
+    name: "list: items swapped by id, then one edited",
     previous: [
       { id: 10, age: 20, name: "bob" },
       { id: 13, name: "alice" },
@@ -69,8 +63,6 @@ const groundTruth: ReadonlyArray<{
   {
     name: "shapes: abc -> ca",
     previous: ["a", "b", "c"],
-    // Two bare numbers, not a [start, length] run: what makes a run a run is
-    // being a nested array, not being a pair.
     diff: { $: [2, 0] },
     next: ["c", "a"],
   },
@@ -118,7 +110,6 @@ const groundTruth: ReadonlyArray<{
   {
     name: "value -> null",
     previous: 1,
-    // A value becoming null is a replacement, not a deletion.
     diff: [null],
     next: null,
   },
@@ -164,10 +155,6 @@ const groundTruth: ReadonlyArray<{
     diff: { a: "x" },
     next: { a: "x" },
   },
-  // A field that did not exist in the previous execution is wrapped by
-  // markReplaced like every other replacement. Unwrapped, the four cases below
-  // would be read as a deletion, a 1-element replacement, a literal array and a
-  // recursive diff respectively -- three of them silently.
   {
     name: "new field: empty array",
     previous: { a: 1 },
@@ -205,7 +192,7 @@ const groundTruth: ReadonlyArray<{
     next: { a: 1, b: "x" },
   },
   {
-    name: "new field: keyed object",
+    name: "new field: object with an id",
     previous: { a: 1 },
     diff: { b: [{ id: 7, c: 2 }] },
     next: { a: 1, b: { id: 7, c: 2 } },
@@ -225,13 +212,11 @@ const groundTruth: ReadonlyArray<{
   {
     name: 'object carrying a "$" field',
     previous: { a: { $: 1, b: 2 } },
-    // A JSON-valued custom scalar can hold a field named "$", which diffMap
-    // diffs like any other. Read as a reordering, this empties the object.
     diff: { a: { $: 2 } },
     next: { a: { $: 2, b: 2 } },
   },
   {
-    name: "keyed: append carol",
+    name: "by id: append carol",
     previous: [
       { id: 10, name: "bob" },
       { id: 13, name: "alice" },
@@ -244,7 +229,7 @@ const groundTruth: ReadonlyArray<{
     ],
   },
   {
-    name: "keyed: prepend + edit",
+    name: "by id: prepend + edit",
     previous: [
       { id: "a", n: 1 },
       { id: "b", n: 2 },
@@ -257,7 +242,7 @@ const groundTruth: ReadonlyArray<{
     ],
   },
   {
-    name: "keyed: remove middle",
+    name: "by id: remove middle",
     previous: [{ id: "a" }, { id: "b" }, { id: "c" }],
     diff: { $: [0, 2] },
     next: [{ id: "a" }, { id: "c" }],
@@ -275,8 +260,6 @@ const groundTruth: ReadonlyArray<{
         },
       },
     },
-    // Edges match by cursor, so the move is a reorder and only the change to
-    // the surviving edge is sent.
     diff: {
       viewer: {
         feed: {
@@ -314,7 +297,7 @@ const groundTruth: ReadonlyArray<{
     next: [1, 1],
   },
   {
-    name: "array with nulls and keys",
+    name: "array with nulls and ids",
     previous: [
       { id: "0" },
       { id: "1" },
@@ -365,12 +348,7 @@ describe("merge against real server diffs", () => {
   }
 });
 
-describe("the examples in diff.go's package documentation", () => {
-  // old = {"name": "bob", "address": {"state": "ca", "city": "sf"}, "age": 30}
-  // new = {"name": "alice", "address": {"state": "ca", "city": "oakland"},
-  //        "friends": ["bob", "charlie"]}
-  // diff = {"name": "alice", "address": {"city": "oakland"}, "age": [],
-  //         "friends": [["bob", "charlie"]]}
+describe("worked examples", () => {
   const docMapPrevious = {
     name: "bob",
     address: { state: "ca", city: "sf" },
@@ -383,10 +361,6 @@ describe("the examples in diff.go's package documentation", () => {
   };
 
   it("updates a scalar, recurses into a map, deletes a field and adds a complex one", () => {
-    // The diff is the documented one verbatim, which is also what the
-    // implementation emits: `friends` is new since the last execution and is
-    // wrapped as a replacement, so it does not have to be told apart from a
-    // 2-element diff node that cannot exist.
     const merged = merge(docMapPrevious, {
       name: "alice",
       address: { city: "oakland" },
@@ -397,9 +371,6 @@ describe("the examples in diff.go's package documentation", () => {
     expect(merged).toEqual(docMapNext);
   });
 
-  // old = [0, 1, 2, 3]
-  // new = [1, 2, 3, 4]
-  // reordering = [1, 2, 3, -1], compressed = [[1, 3], -1]
   it("applies a compressed reordering", () => {
     expect(merge([0, 1, 2, 3], { $: [[1, 3], -1], "3": 4 })).toEqual([
       1, 2, 3, 4,
@@ -407,19 +378,12 @@ describe("the examples in diff.go's package documentation", () => {
   });
 
   it("applies the same reordering uncompressed", () => {
-    // Compression is optional per entry: a run of one is emitted as a bare
-    // number, so both spellings have to mean the same thing.
     expect(merge([0, 1, 2, 3], { $: [1, 2, 3, -1], "3": 4 })).toEqual([
       1, 2, 3, 4,
     ]);
   });
 
-  // old = [{"id": 10, "name": "bob", "age": 20},
-  //        {"id": 13, "name": "alice"}]
-  // new = [{"id": 13, "name": "alice"},
-  //        {"id": 10, "name": "bob", "age": 23}]
-  // diff = {"$": [1, 0], "1": {"age": 23}}
-  it("reorders keyed objects and then updates one of them", () => {
+  it("reorders objects by id and then updates one of them", () => {
     const merged = merge(
       [
         { id: 10, name: "bob", age: 20 },
@@ -428,8 +392,6 @@ describe("the examples in diff.go's package documentation", () => {
       { $: [1, 0], "1": { age: 23 } },
     );
 
-    // id survives in the accumulated value: it is what the next diff's
-    // reordering was computed against.
     expect(merged).toEqual([
       { id: 13, name: "alice" },
       { id: 10, name: "bob", age: 23 },
@@ -443,14 +405,10 @@ describe("the reorder field", () => {
   });
 
   it('treats "$": [] as an empty array, not as an absent reordering', () => {
-    // The trap: [] is truthy in JavaScript, so `update.$ || fallback` happens
-    // to work here, and every port that tests emptiness instead gets it wrong.
     expect(merge(["a", "b", "c"], { $: [] })).toEqual([]);
   });
 
   it("reads [start, length] as a count, not as an end index", () => {
-    // [[0, 3], -1] over five elements means indices 0,1,2 -- not 0..3. Reading
-    // it as an inclusive end appends a stale trailing element.
     expect(
       merge(["a", "b", "c", "d", "e"], { $: [[0, 3], -1], "3": "X" }),
     ).toEqual(["a", "b", "c", "X"]);
@@ -469,8 +427,6 @@ describe("the reorder field", () => {
   });
 
   it("leaves a slot empty when a -1 is not filled by the diff", () => {
-    // A correct server always fills it. If one does not, the hole becomes null
-    // rather than a crash or a silently shortened array.
     expect(toJson(merge(["a"], { $: [-1, 0] }))).toEqual([null, "a"]);
   });
 
@@ -479,9 +435,6 @@ describe("the reorder field", () => {
   });
 
   it("keeps later slots aligned when a run is malformed", () => {
-    // ["x", 2] is not a run anything can be read out of, but it still stands
-    // for two slots, and the index keys below it address slots. Dropping it
-    // would slide "c" down to index 0 and put the repairs in the wrong places.
     expect(
       toJson(
         merge(["a", "b", "c"], { $: [["x", 2], 2], "0": "A", "1": "B" }),
@@ -490,8 +443,6 @@ describe("the reorder field", () => {
   });
 
   it("ignores an index key that is not a plain decimal index", () => {
-    // Number("") is 0 and Number("01") is 1, so either would otherwise write
-    // over a slot nobody addressed.
     expect(toJson(merge(["a", "b"], { "": "X" }))).toEqual(["a", "b"]);
     expect(toJson(merge(["a", "b"], { "01": "X" }))).toEqual(["a", "b"]);
     expect(toJson(merge(["a", "b"], { " 1": "X" }))).toEqual(["a", "b"]);
@@ -500,7 +451,6 @@ describe("the reorder field", () => {
 
 describe("the four diff encodings", () => {
   it("replaces a complex value without merging into it", () => {
-    // The replacement is final: `keep` is gone, not preserved.
     expect(merge({ keep: 1, sub: { keep: 2, a: 3 } }, { sub: [{ a: 4 }] })).toEqual(
       { keep: 1, sub: { a: 4 } },
     );
@@ -510,9 +460,7 @@ describe("the four diff encodings", () => {
     expect(merge({ a: 1, b: { c: 2 } }, { b: [] })).toEqual({ a: 1 });
   });
 
-  it("checks for deletion before recursing", () => {
-    // [] is both "no reordering entries" and "delete this field"; which one it
-    // is depends on where it appears, and the field position wins.
+  it("deletes a list field given [] rather than emptying it", () => {
     expect(merge({ list: ["x"] }, { list: [] })).toEqual({});
   });
 
@@ -526,8 +474,6 @@ describe("the four diff encodings", () => {
   });
 
   it("merges an empty diff to an empty object", () => {
-    // What the server sends on a first subscribe whose result is empty: {} and
-    // not null, so that the client can tell "nothing yet" from "nothing".
     expect(merge(undefined, {})).toEqual({});
   });
 
@@ -536,10 +482,6 @@ describe("the four diff encodings", () => {
   });
 
   it("reads a multi-element array as a literal value", () => {
-    // A current server never emits one: every replacement is wrapped, so a diff
-    // node is at most a 1-element array. Kept because reading it literally is
-    // the only interpretation that can be right -- taking element 0, what the
-    // reference client did, turns a list into its first element.
     expect(merge({ a: 1 }, { b: ["x", "y"] })).toEqual({ a: 1, b: ["x", "y"] });
   });
 });
@@ -555,8 +497,6 @@ describe("immutability and sharing", () => {
   });
 
   it("does not mutate the incoming diff", () => {
-    // The reference implementation deleted "$" from the message to keep it out
-    // of its own key sweep, which mutates data the caller may still need.
     const diff = { $: [1, 0], "1": { n: 2 } };
 
     merge([{ n: 1 }, { n: 2 }], diff);
@@ -565,9 +505,6 @@ describe("immutability and sharing", () => {
   });
 
   it("does not freeze or adopt a replacement out of the incoming diff", () => {
-    // Freezing where the value lies is cheaper, and it is still a mutation of
-    // the caller's message; keeping the value is cheaper still, and it leaves
-    // the accumulated payload aliasing something the caller can edit.
     const replacement = { list: [{ n: 1 }] };
     const diff = { a: [replacement] };
 
@@ -582,9 +519,6 @@ describe("immutability and sharing", () => {
   });
 
   it("does not read a previous value off the prototype chain", () => {
-    // "__proto__" is not an own field of the value being merged into, but it
-    // reads back as Object.prototype -- an object, which is enough to send an
-    // array diff down the field-by-field path and lose it.
     const diff = JSON.parse('{"__proto__": {"$": [-1], "0": "a"}}') as JsonValue;
 
     const merged = merge({}, diff) as Record<string, unknown>;
@@ -599,8 +533,6 @@ describe("immutability and sharing", () => {
       changed: number;
     };
 
-    // Not merely equal: the same object. This is what keeps a one-field change
-    // on a large payload cheap.
     expect(merged.kept).toBe(previous.kept);
     expect(merged.changed).toBe(2);
   });
@@ -611,8 +543,7 @@ describe("immutability and sharing", () => {
   });
 
   it("keeps a payload out of the prototype chain", () => {
-    // An object literal would set the prototype here, so the diff has to be
-    // built the way one actually arrives: parsed from the wire.
+    // Parsed, because an object literal would set the prototype.
     const diff = JSON.parse('{"__proto__": {"polluted": true}}') as JsonValue;
 
     const merged = merge({ a: 1 }, diff) as Record<string, unknown>;
@@ -624,18 +555,14 @@ describe("immutability and sharing", () => {
 
 describe("applying a sequence of diffs", () => {
   it("accumulates a live query the way a subscription does", () => {
-    // Frame 1 is always a full snapshot wrapped as a replacement, because the
-    // server has nothing to diff against yet.
     let payload: MergeValue = merge(undefined, [
       { users: [{ name: "bob" }, { name: "alice" }] },
     ]);
     expect(payload).toEqual({ users: [{ name: "bob" }, { name: "alice" }] });
 
-    // Frame 2: alice is renamed.
     payload = merge(payload, { users: { "1": { name: "alex" } } });
     expect(payload).toEqual({ users: [{ name: "bob" }, { name: "alex" }] });
 
-    // Frame 3: carol is appended.
     payload = merge(payload, {
       users: { $: [[0, 2], -1], "2": [{ name: "carol" }] },
     });
@@ -643,7 +570,6 @@ describe("applying a sequence of diffs", () => {
       users: [{ name: "bob" }, { name: "alex" }, { name: "carol" }],
     });
 
-    // Frame 4: bob is dropped and the rest shift up.
     payload = merge(payload, { users: { $: [[1, 2]] } });
     expect(payload).toEqual({
       users: [{ name: "alex" }, { name: "carol" }],
@@ -654,9 +580,6 @@ describe("applying a sequence of diffs", () => {
     const beforeDrop = merge(undefined, [{ users: [{ name: "bob" }] }]);
     expect(beforeDrop).toEqual({ users: [{ name: "bob" }] });
 
-    // The socket dropped and the subscription restarted, so the server's
-    // previous value is gone and it sends a full snapshot again. Merging that
-    // onto the old value has to discard it rather than combine with it.
     const afterReconnect = merge(undefined, [{ users: [{ name: "zoe" }] }]);
     expect(afterReconnect).toEqual({ users: [{ name: "zoe" }] });
   });
@@ -679,7 +602,6 @@ describe("toJson", () => {
   });
 
   it("renders an unfilled array slot as null", () => {
-    // undefined is not JSON and Relay would not know what to do with it.
     expect(toJson([undefined, 1])).toEqual([null, 1]);
   });
 });

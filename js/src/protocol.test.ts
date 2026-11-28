@@ -2,13 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import { parseServerEnvelope } from "./protocol.js";
 
-/**
- * The frames below are the ones graphql/server.go's outEnvelope can produce,
- * plus the ones anything else on the network can. The rule the tests hold to is
- * that a frame is either one of the four documented envelopes or it is
- * undefined: there is no third outcome where a half-understood frame is acted
- * on.
- */
 describe("parseServerEnvelope", () => {
   describe("accepts", () => {
     it("an update carrying a diff", () => {
@@ -43,15 +36,13 @@ describe("parseServerEnvelope", () => {
       expect(parseServerEnvelope('{"type":"echo"}')).toEqual({ type: "echo" });
     });
 
-    it("an echo that came back with its id", () => {
-      // The server echoes whatever it is given, so an id on the way out comes
-      // back on the way in.
+    it("an echo with an id, dropping the id", () => {
       expect(parseServerEnvelope('{"id":"3","type":"echo"}')).toEqual({
         type: "echo",
       });
     });
 
-    it("metadata alongside a message", () => {
+    it("metadata, if present", () => {
       expect(
         parseServerEnvelope(
           '{"id":"0","type":"update","message":{},"metadata":{"trace":"abc"}}',
@@ -65,9 +56,6 @@ describe("parseServerEnvelope", () => {
     });
 
     it("an error with an empty id", () => {
-      // The server copies the id of the frame that caused the error, which for
-      // a frame it could not parse is "". A valid envelope that matches no
-      // request is not the same thing as an invalid one.
       expect(
         parseServerEnvelope('{"id":"","type":"error","message":"bad frame"}'),
       ).toEqual({ type: "error", id: "", message: "bad frame", metadata: undefined });
@@ -75,15 +63,13 @@ describe("parseServerEnvelope", () => {
   });
 
   describe("repairs", () => {
-    it("an omitted message, which the server drops when the diff is nil", () => {
-      // outEnvelope tags Message `omitempty`, so "no change" arrives as an
-      // absent key. Merging {} is a no-op, which is what that means.
+    it("an omitted message, as an empty diff", () => {
       expect(
         parseServerEnvelope('{"id":"0","type":"update"}'),
       ).toMatchObject({ type: "update", id: "0", message: {} });
     });
 
-    it("but keeps an explicit null, which is a scalar replacement", () => {
+    it("but keeps an explicit null message", () => {
       expect(
         parseServerEnvelope('{"id":"0","type":"update","message":null}'),
       ).toMatchObject({ type: "update", id: "0", message: null });

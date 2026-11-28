@@ -11,15 +11,9 @@ import {
 import type { ClientEnvelope, OperationMessage } from "./protocol.js";
 import { CLOSED, OPEN, fakeTransport } from "./testing/fakeWebSocket.js";
 
-/**
- * Every test here runs on fake timers with Math.random pinned, because most of
- * what this file is testing is timing: a backoff delay, a heartbeat, the window
- * between a connect function resolving and its socket being listened to. With
- * the jitter pinned to 0 a backoff delay is exactly half its window, so a test
- * can say when a reconnect is due instead of waiting to see one.
- */
 beforeEach(() => {
   vi.useFakeTimers();
+  // No jitter: each backoff delay is exactly half its window.
   vi.spyOn(Math, "random").mockReturnValue(0);
 });
 
@@ -28,17 +22,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Lets the connect function's promise settle and its handlers be attached. */
 async function settle(): Promise<void> {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-/**
- * Defaults chosen to keep one mechanism out of another's way: the heartbeat is
- * far enough out that no test trips it by accident, and the first backoff
- * window is 1000ms, so with the jitter pinned the first reconnect is due at
- * exactly 500ms.
- */
 const DEFAULTS: LightningConnectionOptions = {
   connectionTimeoutMs: 30_000,
   pingIntervalMs: 60_000,
@@ -49,7 +36,6 @@ const DEFAULTS: LightningConnectionOptions = {
 };
 
 const FIRST_BACKOFF_MS = 500;
-/** How long a socket has to live before its loss counts as a blip. */
 const HEALTHY_MS = 10_000;
 
 function query(name: string): OperationMessage {
@@ -60,7 +46,6 @@ function spyHandlers(): SubscriptionHandlers {
   return { onReset: vi.fn(), onUpdate: vi.fn(), onError: vi.fn() };
 }
 
-/** Builds a connection on fake sockets and returns it with its transport. */
 function connect(options: LightningConnectionOptions = {}) {
   const transport = fakeTransport();
   const connection = new LightningConnection({
@@ -71,7 +56,6 @@ function connect(options: LightningConnectionOptions = {}) {
   return { transport, connection };
 }
 
-/** Builds a connection and takes it all the way to open. */
 async function connectOpen(options: LightningConnectionOptions = {}) {
   const started = connect(options);
   await settle();
@@ -79,7 +63,6 @@ async function connectOpen(options: LightningConnectionOptions = {}) {
   return started;
 }
 
-/** Only a subscribe or a mutate carries extensions; the other two do not. */
 function extensionsOf(frames: ClientEnvelope[]): unknown[] {
   return frames.map((frame) =>
     "extensions" in frame ? frame.extensions : undefined,
@@ -120,8 +103,6 @@ describe("connecting", () => {
   });
 
   it("accepts a socket that is already open when the connect function returns", async () => {
-    // A connect function is free to hand back a live socket, in which case the
-    // open event has been and gone before anything was listening for it.
     const transport = fakeTransport((socket) => {
       socket.readyState = OPEN;
     });
@@ -136,10 +117,6 @@ describe("connecting", () => {
   });
 
   it("does not wait out the connect timeout for a socket that is already dead", async () => {
-    // The socket died while the connect function was still in flight, so its
-    // close event fired into nothing. Waiting for another one means waiting the
-    // full connectionTimeoutMs -- 30 seconds of "connecting" for an answer that
-    // arrived before anyone asked.
     const transport = fakeTransport((socket) => {
       socket.readyState = CLOSED;
     });
@@ -239,7 +216,6 @@ describe("subscribing", () => {
     const a = spyHandlers();
     connection.subscribe(query("A"), a);
 
-    // Normal: an update can be in flight when a subscription is disposed.
     transport.last().emit({ id: "99", type: "update", message: {} });
 
     expect(a.onUpdate).not.toHaveBeenCalled();
@@ -288,8 +264,6 @@ describe("subscribing", () => {
       onError: () => {},
     });
 
-    // The accumulated payload has to be gone before the snapshot answering this
-    // subscribe can arrive, so the reset leads and is deliberately synchronous.
     expect(order).toEqual(["reset", "send"]);
   });
 
@@ -334,9 +308,6 @@ describe("reconnecting", () => {
     await vi.advanceTimersByTimeAsync(FIRST_BACKOFF_MS);
     transport.last().openSocket();
 
-    // Same ids, on a server that has never heard of them: it keeps no session,
-    // so its previous value for each is empty again and the next update on each
-    // is a fresh snapshot. That is what the second reset is warning about.
     expect(subscribeFrames(transport.last().frames())).toEqual([
       { id: "0", operationName: "A" },
       { id: "1", operationName: "B" },
@@ -370,8 +341,7 @@ describe("reconnecting", () => {
     expect(transport.sockets).toHaveLength(2);
   });
 
-  it("does not resubscribe a subscription whose handler threw", async () => {
-    // One caller's bad handler must not take the rest of the replay with it.
+  it("skips a subscription whose onReset throws and replays the rest", async () => {
     const warn = vi.fn();
     const { transport, connection } = connect({ logger: { warn } });
     await settle();
@@ -392,9 +362,7 @@ describe("reconnecting", () => {
     expect(warn).toHaveBeenCalled();
   });
 
-  it("keeps replaying when the extensions callback throws", async () => {
-    // An expired token should not leave every subscription on the socket
-    // registered, silent and never sent again.
+  it("sends operations without extensions when the extensions callback throws", async () => {
     const warn = vi.fn();
     const { transport, connection } = connect({
       logger: { warn },
@@ -412,15 +380,13 @@ describe("reconnecting", () => {
       { id: "0", operationName: "A" },
       { id: "1", operationName: "B" },
     ]);
-    // Sent without them. A server that needs those values rejects the
-    // operation, which is a failure the caller can see and act on.
     expect(transport.last().frames()[0]).not.toHaveProperty("extensions");
     expect(warn).toHaveBeenCalled();
   });
 });
 
 describe("backoff", () => {
-  it("backs off a server that accepts the socket and hangs up", async () => {
+  it("backs off, doubling the window, from a server that accepts the socket and hangs up", async () => {
     const { transport } = await connectOpen();
 
     transport.last().drop();
@@ -429,7 +395,6 @@ describe("backoff", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(transport.sockets).toHaveLength(2);
 
-    // And the window doubles rather than staying put.
     transport.last().openSocket();
     transport.last().drop();
     await vi.advanceTimersByTimeAsync(999);
@@ -439,9 +404,6 @@ describe("backoff", () => {
   });
 
   it("does not take a delivered frame as proof the connection was healthy", async () => {
-    // The storm this replaced: any frame at all set "we had success", so a
-    // server that greeted a client and hung up bought an instant retry every
-    // time -- as many connection attempts a second as the event loop allowed.
     const { transport } = await connectOpen();
 
     transport.last().emit({ id: "0", type: "update", message: {} });
@@ -471,7 +433,6 @@ describe("backoff", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(transport.sockets).toHaveLength(2);
 
-    // The replacement dies at once, so it was not a blip after all.
     transport.last().openSocket();
     transport.last().drop();
     await vi.advanceTimersByTimeAsync(0);
@@ -488,7 +449,7 @@ describe("backoff", () => {
     });
     await settle();
 
-    // Windows: 1000, 2000, 4000, then capped. Half of each, jitter pinned to 0.
+    // Windows 1000, 2000, 4000, then capped; each delay is half its window.
     for (const delay of [500, 1_000, 2_000, 2_000, 2_000]) {
       const before = transport.sockets.length;
       transport.last().openSocket();
@@ -529,8 +490,6 @@ describe("mutating", () => {
   it("rejects immediately when the socket is not open", async () => {
     const { connection } = connect();
 
-    // Never queued: the server offers no idempotency, so a mutation held across
-    // a reconnect risks being applied twice.
     await expect(connection.mutate(query("M"))).rejects.toThrow(
       ERROR_NOT_CONNECTED,
     );
@@ -548,8 +507,7 @@ describe("mutating", () => {
   it("rejects when the reply does not come", async () => {
     const { connection } = await connectOpen({ mutationTimeoutMs: 1_000 });
 
-    // The assertion is attached before time moves, so the rejection is never
-    // momentarily unhandled.
+    // Attached before time moves, so the rejection is never unhandled.
     const settled = expect(connection.mutate(query("M"))).rejects.toThrow(
       ERROR_MUTATION_TIMEOUT,
     );
@@ -595,8 +553,6 @@ describe("server errors", () => {
     const a = spyHandlers();
     connection.subscribe(query("A"), a);
 
-    // The server closed the subscription on its side before sending this, so
-    // there is nothing left to unsubscribe from and nothing to replay.
     transport.last().emit({ id: "0", type: "error", message: "boom" });
     transport.last().emit({ id: "0", type: "update", message: {} });
     expect(a.onUpdate).not.toHaveBeenCalled();
@@ -647,9 +603,6 @@ describe("the heartbeat", () => {
   });
 
   it("kills a socket that stops answering", async () => {
-    // The server sets no read deadline and sends no websocket pings, so this is
-    // the only thing that notices a connection that has quietly stopped
-    // carrying traffic without being closed.
     const { transport, connection } = await connectOpen({
       pingIntervalMs: 1_000,
       pingTimeoutMs: 500,
@@ -663,9 +616,7 @@ describe("the heartbeat", () => {
 });
 
 describe("close", () => {
-  it("ends every subscription rather than dropping it quietly", async () => {
-    // A caller holding a handle to something that will never produce another
-    // value deserves to be told, not left waiting.
+  it("ends every subscription with an error", async () => {
     const { connection } = await connectOpen();
     const a = spyHandlers();
     const b = spyHandlers();

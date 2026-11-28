@@ -2,9 +2,6 @@ import { useFragment, useMutation, graphql } from "react-relay";
 import type { TaskRow_task$key } from "./__generated__/TaskRow_task.graphql";
 import type { TaskRowSetDoneMutation } from "./__generated__/TaskRowSetDoneMutation.graphql";
 
-// The fragment is @refetchable, which is what requires Task to implement Node
-// and the schema to expose node(id: ID!): relay-compiler generates a refetch
-// query that looks the task up by its global id.
 const taskFragment = graphql`
   fragment TaskRow_task on Task @refetchable(queryName: "TaskRowRefetchQuery") {
     id
@@ -48,8 +45,6 @@ export function TaskRow({ task }: { task: TaskRow_task$key }) {
           onChange={(event) =>
             setDone({
               variables: { id: data.id, done: event.target.checked },
-              // The mutation selects id and done, so Relay updates the store
-              // from the response without any manual updater.
             })
           }
         />
