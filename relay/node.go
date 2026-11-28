@@ -73,7 +73,6 @@ func (r *Relay) addRootFields(b *lightning.Builder) {
 	})
 }
 
-// load fetches the objects named by global identifiers, one load per type.
 func (r *Relay) load(ctx context.Context, globalIDs []string) ([]any, error) {
 	type group struct {
 		at  []int

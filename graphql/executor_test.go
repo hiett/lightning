@@ -131,7 +131,6 @@ func TestBasic(t *testing.T) {
 		t.Error(err)
 	}
 
-	// assert that result["as"][1]["valuePtr"] == 1 (and not a pointer to 1)
 	root, _ := internal.AsJSON(result).(map[string]interface{})
 	as, _ := root["as"].([]interface{})
 	asObject, _ := as[1].(map[string]interface{})
@@ -223,8 +222,6 @@ func TestFlatten(t *testing.T) {
 				Name:  "a",
 				Alias: "b",
 				SelectionSet: &graphql.SelectionSet{
-					// Flatten needs to be run on every level. On a subsequent run,
-					// these foo's would also get flattened.
 					Selections: []*graphql.Selection{{
 						Name:         "foo",
 						UnparsedArgs: map[string]interface{}{},
@@ -253,8 +250,6 @@ func TestError(t *testing.T) {
 
 	e := graphql.NewExecutorWrapper(t)
 	_, err := e.Execute(context.Background(), query, nil, q)
-	// The path starts at the root field. An operation name is not part of a
-	// response path.
 	if err == nil || err.Error() != "error: test error" {
 		t.Errorf("expected test error, got %v", err)
 	}
@@ -306,7 +301,6 @@ func TestSelectionType(t *testing.T) {
 	assert.Equal(t, map[string]interface{}{"arg": float64(1)}, q.SelectionSet.Selections[0].SelectionSet.Selections[0].UnparsedArgs)
 }
 
-// executorObject is the element of the list the failure cases walk.
 type executorObject struct {
 	lightning.Meta `graphql:"object"`
 

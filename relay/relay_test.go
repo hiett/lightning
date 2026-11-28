@@ -52,7 +52,6 @@ func nodeSchema(t *testing.T) *graphql.Schema {
 	lightning.Object[Task](b)
 	lightning.Object[User](b)
 
-	// Two lines make a type a node: one to declare it, one to register it.
 	relay.Node(b, loader(fetchTask))
 	relay.Node(b, loader(fetchUser))
 
@@ -223,7 +222,6 @@ func TestUndeclaredNodeTypeSaysSo(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[User](b)
 	relay.Node(b, loader(fetchUser))
-	// Task is registered as a node but never declared.
 	relay.Node(b, loader(fetchTask))
 	b.Query().Field("viewer", func(ctx context.Context, _ *lightning.Root) (*User, error) { return nil, nil })
 
@@ -295,15 +293,12 @@ func TestCursorsAreInsertionStable(t *testing.T) {
 	})
 	schema := b.MustBuild()
 
-	// Take a cursor pointing at the second item.
 	got := run(t, schema, `{ tasks(first: 3) { edges { cursor node { title } } } }`)
 	edges := got["tasks"].(map[string]any)["edges"].([]any)
 	secondCursor := edges[1].(map[string]any)["cursor"].(string)
 
-	// Insert an item at the front, as a live query's underlying data might.
 	all = append([]*Task{{Key: "t0", Title: "zero"}}, all...)
 
-	// The cursor still points at "two", not at whatever is now in slot 1.
 	got = run(t, schema, fmt.Sprintf(`{ tasks(after: %q, first: 1) { edges { node { title } } } }`, secondCursor))
 	edges = got["tasks"].(map[string]any)["edges"].([]any)
 	require.Len(t, edges, 1)
@@ -374,7 +369,6 @@ func TestEmptyConnectionHasNullCursors(t *testing.T) {
 	require.Equal(t, false, info["hasNextPage"])
 }
 
-// runErr executes a query and returns its error rather than failing the test.
 func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	t.Helper()
 
@@ -418,11 +412,9 @@ func TestNodeSchemaShape(t *testing.T) {
 	require.Contains(t, sdl, "interface Node {\n  \"\"\"\n  A globally unique identifier.\n  \"\"\"\n  id: ID!\n}", "printed schema:\n%s", sdl)
 	require.Contains(t, sdl, "type Task implements Node {")
 	require.Contains(t, sdl, "type User implements Node {")
-	// Documented arguments are printed in the multi-line form.
 	require.Contains(t, sdl, "    id: ID!\n  ): Node\n")
 	require.Contains(t, sdl, "    ids: [ID!]!\n  ): [Node]!\n")
 
-	// The refetch query validates, which is what relay-compiler will be doing.
 	_, err = built.Prepare(graphql.Request{
 		Query:     `query Refetch($id: ID!) { node(id: $id) { id ... on Task { title } } }`,
 		Variables: map[string]any{"id": "x"},

@@ -91,7 +91,6 @@ func makeSchema() *lightning.Builder {
 	query.Field("nullableUser", func(ctx context.Context, _ *lightning.Root) (*User, error) {
 		return nil, nil
 	})
-	// A list of values, which is how a list with non-null entries is spelled.
 	query.Field("usersPtrForceNonNullable", func(ctx context.Context, _ *lightning.Root) ([]User, error) {
 		return nil, nil
 	})

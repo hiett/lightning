@@ -101,10 +101,6 @@ func TestUnionPrints(t *testing.T) {
 // TestUnionRejectsAnUnregisteredMember checks the one thing that can still go
 // wrong: returning a Go type that satisfies the interface but was never
 // registered as a member.
-//
-// Satisfying an interface by accident is ordinary Go; joining a union by
-// accident is not, so membership is declared and a stranger is an error rather
-// than a silently missing type.
 func TestUnionRejectsAnUnregisteredMember(t *testing.T) {
 	b := lightning.New()
 
@@ -113,7 +109,6 @@ func TestUnionRejectsAnUnregisteredMember(t *testing.T) {
 	lightning.Implements(gateway, vehicle, func(v *Vehicle) Gateway { return v })
 
 	b.Query().Field("gateway", func(ctx context.Context, _ *lightning.Root) (Gateway, error) {
-		// An Asset satisfies Gateway but was never registered.
 		return &Asset{Name: "b"}, nil
 	})
 

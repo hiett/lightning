@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// fiveWidgets is the list every pagination case below is a window onto.
 func fiveWidgets() []*Widget {
 	return []*Widget{
 		{Key: "1", Name: "one"}, {Key: "2", Name: "two"}, {Key: "3", Name: "three"},
@@ -35,8 +34,6 @@ func TestPaginationWindows(t *testing.T) {
 			keys: []string{"4", "5"}, hasNext: false, hasPrevious: true,
 		},
 		{
-			// An unknown cursor names no item, so it narrows nothing and the
-			// page is read from the start.
 			name: "after a cursor that names nothing", args: `first: 2, after: "BAD"`,
 			keys: []string{"1", "2"}, hasNext: true, hasPrevious: false,
 		},
@@ -181,9 +178,6 @@ func TestConnectionArgsReachTheResolver(t *testing.T) {
 
 // TestConnectionArgumentNameClashIsReported catches a resolver argument whose
 // name is already one of the connection's own.
-//
-// The two share one argument struct, so a name used twice would be two
-// arguments of one name; before the check it was a panic out of reflect.
 func TestConnectionArgumentNameClashIsReported(t *testing.T) {
 	type ClashArgs struct {
 		First *int32
@@ -202,9 +196,6 @@ func TestConnectionArgumentNameClashIsReported(t *testing.T) {
 
 // TestNegativePageSizeIsAClientError checks the specification's requirement
 // that first and last be non-negative.
-//
-// Slicing by a negative one used to panic out of the resolver and be reported
-// as an internal error, which tells a client nothing about what it did.
 func TestNegativePageSizeIsAClientError(t *testing.T) {
 	built := widgetSchema(t, fiveWidgets()...)
 
@@ -216,7 +207,6 @@ func TestNegativePageSizeIsAClientError(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), "last must not be negative, but it is -3")
 
-	// Zero is a legal page size, and an empty page is what it asks for.
 	conn := run(t, built, `{ widgets(first: 0) { totalCount edges { cursor } pageInfo { hasNextPage } } }`)["widgets"].(map[string]any)
 	require.Equal(t, "5", conn["totalCount"])
 	require.Empty(t, conn["edges"])

@@ -134,10 +134,6 @@ func NewUuidPtr() *Uuid {
 	return &u
 }
 
-// counter makes the generated UUIDs deterministic. It is package state, so
-// each test that relies on it resets it — otherwise a second run of the test in
-// the same process (go test -count=2) generates different UUIDs and the
-// snapshot no longer matches.
 var counter = byte(0)
 
 func NewUuid() Uuid {
@@ -173,7 +169,6 @@ func (u *Uuid) UnmarshalText(data []byte) error {
 	return nil
 }
 
-// parseUuid parses the canonical 8-4-4-4-12 hexadecimal UUID form.
 func parseUuid(s string) ([16]byte, error) {
 	var out [16]byte
 	if len(s) != 36 || s[8] != '-' || s[13] != '-' || s[18] != '-' || s[23] != '-' {

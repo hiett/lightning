@@ -142,10 +142,6 @@ func TestInterfaceFragmentOnTheInterface(t *testing.T) {
 
 // TestInterfaceEmptyResolvesToNull checks that a nil interface value is written
 // as null rather than crashing.
-//
-// In the old library this was a marker struct with none of its member pointers
-// set, an invalid state that only a convention kept out of the schema; here it
-// is a nil interface, which is the only way to say nothing.
 func TestInterfaceEmptyResolvesToNull(t *testing.T) {
 	got := runInterfaceQuery(t, interfaceSchema(t), `{ nothing { id } }`)
 	require.Equal(t, internal.ParseJSON(`{"nothing": null}`), got)
@@ -171,7 +167,6 @@ func TestInterfaceIntrospection(t *testing.T) {
 	require.NotNil(t, content)
 	require.Equal(t, ast.Interface, content.Kind)
 
-	// Only the declared fields, not everything the members happen to share.
 	fieldNames := []string{}
 	for _, f := range content.Fields {
 		fieldNames = append(fieldNames, f.Name)
@@ -214,16 +209,11 @@ func TestInterfaceDefaultFieldsAreTheSharedOnes(t *testing.T) {
 	for _, f := range astSchema.Types["Marker"].Fields {
 		fieldNames = append(fieldNames, f.Name)
 	}
-	// id is shared; caption/width/title/body are not.
 	require.ElementsMatch(t, []string{"id"}, fieldNames)
 }
 
 // TestInterfaceMembersInheritDeclaredFields checks what happens to a member
 // that does not provide an interface field of its own.
-//
-// The old library refused the schema: every implementing type had to supply the
-// field itself. Here the interface's own resolver takes the interface value, so
-// every member already satisfies it, and the member inherits it.
 func TestInterfaceMembersInheritDeclaredFields(t *testing.T) {
 	built := interfaceSchema(t)
 
@@ -300,11 +290,6 @@ type ShoutArgsB struct{ Times int32 }
 
 // TestInterfaceFieldArgumentsArePerImplementation checks that a field selected
 // directly on an interface hands each implementation the arguments *it* parsed.
-//
-// Implementations agree about a field's GraphQL signature — the schema enforces
-// that — but nothing makes them share a Go argument struct. Parsing once and
-// reusing the result fed one implementation's struct to another's resolver,
-// which is a type error.
 func TestInterfaceFieldArgumentsArePerImplementation(t *testing.T) {
 	b := lightning.New()
 

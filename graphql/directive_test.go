@@ -252,13 +252,6 @@ type mergedInner struct {
 
 // TestDirectivesOnRepeatedSelections checks that @skip and @include are applied
 // to each occurrence of a field before occurrences are merged.
-//
-// Merging two selections of one alias built a fresh Selection without copying
-// the directives, and the executor evaluated directives on the merged result —
-// so a skipped occurrence not only stopped being skipped, it contributed its
-// sub-selections to a sibling occurrence. Whether that happened depended on
-// whether the field was selected twice, which is to say on whether some
-// unrelated fragment elsewhere in the document also asked for it.
 func TestDirectivesOnRepeatedSelections(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[mergedInner](b)

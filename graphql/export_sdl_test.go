@@ -95,8 +95,6 @@ func TestExportedSDLRoundTrips(t *testing.T) {
 	reparsed, err := graphql.ASTSchema(built)
 	require.NoError(t, err)
 
-	// Every type the printer emitted is in the reparsed schema, with the same
-	// fields and the same documentation.
 	thing := reparsed.Types["DocumentedThing"]
 	require.NotNil(t, thing, "printed schema:\n%s", sdl)
 	require.Equal(t, ast.Object, thing.Kind)
@@ -113,8 +111,6 @@ func TestExportedSDLRoundTrips(t *testing.T) {
 	require.Equal(t, "The first kind.", kind.EnumValues.ForName("FIRST").Description)
 	require.NotNil(t, kind.EnumValues.ForName("SECOND").Directives.ForName("deprecated"))
 
-	// Printing the schema twice gives the same bytes, so the file can be
-	// committed and diffed.
 	again, err := graphql.PrintSchema(built)
 	require.NoError(t, err)
 	require.Equal(t, sdl, again)
@@ -134,7 +130,6 @@ func TestWriteSchemaFile(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, expected, string(written))
 
-	// Writing again over an existing file works.
 	require.NoError(t, graphql.WriteSchemaFile(built, path))
 
 	entries, err := os.ReadDir(filepath.Dir(path))

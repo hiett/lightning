@@ -17,10 +17,6 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
-// This file checks, mechanically, the acceptance criteria the refactor was
-// carried out against, so that a regression in any of them fails the build
-// rather than being noticed by a client.
-
 // AcceptanceNamed is the interface both object types belong to.
 type AcceptanceNamed interface{ DisplayName() string }
 
@@ -141,7 +137,6 @@ func TestAcceptanceIntrospectionReportsBuiltinScalars(t *testing.T) {
 		require.False(t, scalars[gone], "the old scalar name %s must be gone", gone)
 	}
 
-	// The introspection query asks for subscriptionType, and the schema has one.
 	require.NotNil(t, result.Schema.SubscriptionType)
 	require.Equal(t, "Subscription", result.Schema.SubscriptionType.Name)
 }
@@ -197,8 +192,6 @@ func TestAcceptanceSDLRoundTrips(t *testing.T) {
 	reparsed, err := gqlparser.LoadSchema(&ast.Source{Name: "schema.graphql", Input: sdl})
 	require.NoError(t, err, "exported SDL must parse back:\n%s", sdl)
 
-	// Every type in the printed document is present after re-parsing, and the
-	// roots line up.
 	require.Equal(t, "Query", reparsed.Query.Name)
 	require.Equal(t, "Mutation", reparsed.Mutation.Name)
 	require.Equal(t, "Subscription", reparsed.Subscription.Name)
@@ -207,7 +200,6 @@ func TestAcceptanceSDLRoundTrips(t *testing.T) {
 		require.Contains(t, reparsed.Types, name, "printed schema:\n%s", sdl)
 	}
 
-	// And the same set of scalars introspection reports.
 	introspection.Enable(built)
 	raw, err := runIntrospection(built)
 	require.NoError(t, err)
@@ -295,7 +287,6 @@ func TestAcceptanceErrorsHaveMessageAndPath(t *testing.T) {
 	require.Equal(t, "no good", response.Errors[0].Message)
 	require.Equal(t, []interface{}{"rows", float64(1), "check"}, response.Errors[0].Path)
 
-	// A field error keeps data present; a request error omits it.
 	require.Contains(t, string(encoded), `"data"`)
 
 	requestError, err := json.Marshal(graphql.NewRequestErrorResponse(graphql.NewClientError("nope")))

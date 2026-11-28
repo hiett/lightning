@@ -8,7 +8,6 @@ import (
 	"github.com/hiett/lightning/graphql"
 )
 
-// defaultInner is what the query returns.
 type defaultInner struct {
 	lightning.Meta `graphql:"Inner"`
 
@@ -16,8 +15,6 @@ type defaultInner struct {
 	RequiredValue string
 }
 
-// defaultArgs has one argument of each kind: a value field is required, and a
-// field with a default is not.
 type defaultArgs struct {
 	OptionalInput string `default:""`
 	RequiredInput string

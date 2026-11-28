@@ -53,7 +53,6 @@ func TestConnectionConformance(t *testing.T) {
 	astSchema, err := gqlparser.LoadSchema(&ast.Source{Input: sdl})
 	require.NoError(t, err, "the generated connection must be legal SDL")
 
-	// Generated type names are derived from the node's GraphQL type name.
 	require.Contains(t, astSchema.Types, "WidgetConnection")
 	require.Contains(t, astSchema.Types, "WidgetEdge")
 	for name := range astSchema.Types {
@@ -76,7 +75,6 @@ func TestConnectionConformance(t *testing.T) {
 		"node must be non-null exactly once")
 	require.Equal(t, "String!", fieldType("WidgetEdge", "cursor"))
 
-	// PageInfo, with the specification's names and nullability.
 	require.Equal(t, "Boolean!", fieldType("PageInfo", "hasNextPage"))
 	require.Equal(t, "Boolean!", fieldType("PageInfo", "hasPreviousPage"))
 	require.Equal(t, "String", fieldType("PageInfo", "startCursor"))
@@ -84,8 +82,6 @@ func TestConnectionConformance(t *testing.T) {
 	require.Nil(t, astSchema.Types["PageInfo"].Fields.ForName("hasPrevPage"),
 		"the non-standard hasPrevPage must be gone")
 
-	// The pagination arguments are the specification's, and count arguments are
-	// Int so relay-compiler's Int-typed variables fit.
 	widgets := astSchema.Types["Query"].Fields.ForName("widgets")
 	require.NotNil(t, widgets)
 	argType := func(name string) string {
@@ -99,7 +95,6 @@ func TestConnectionConformance(t *testing.T) {
 	require.Equal(t, "String", argType("after"))
 	require.Equal(t, "String", argType("before"))
 
-	// A node type inside a connection implements Node, so Relay can refetch it.
 	require.Contains(t, astSchema.Types["Widget"].Interfaces, "Node")
 	require.Equal(t, ast.Object, astSchema.Types["Widget"].Kind)
 }
@@ -127,7 +122,6 @@ func TestConnectionPaginationQueryValidates(t *testing.T) {
 		}`})
 	require.NoError(t, err)
 
-	// And the refetch query for a node inside the connection.
 	_, err = widgetSchema(t).Prepare(graphql.Request{Query: `
 		query WidgetRefetchQuery($id: ID!) {
 			node(id: $id) {
@@ -167,7 +161,6 @@ func TestConnectionTypesAreSharedAcrossFields(t *testing.T) {
 	relay.Connection(q, "otherWidgets", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Widget, error) {
 		return nil, nil
 	})
-	// A value slice, which used to generate a second "NonNullWidgetConnection".
 	relay.Connection(q, "valueWidgets", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]Widget, error) {
 		return nil, nil
 	})
@@ -190,7 +183,6 @@ func TestConnectionTypesAreSharedAcrossFields(t *testing.T) {
 	require.Same(t, first, unwrap("otherWidgets"), "two fields over the same node type must share one connection type")
 	require.Same(t, first, unwrap("valueWidgets"), "a value slice and a pointer slice describe the same connection")
 
-	// And the schema still prints and loads.
 	sdl, err := graphql.PrintSchema(built)
 	require.NoError(t, err)
 	require.Equal(t, 1, strings.Count(sdl, "type WidgetConnection"), "printed schema:\n%s", sdl)
@@ -206,11 +198,6 @@ func widgetCursor(key string) string {
 
 // TestConnectionHasNextPageWithBothCursors checks hasNextPage when after and
 // before are used together.
-//
-// The count the "before" check compared against was taken before the "after"
-// cursor had sliced the list, so the last edge never looked like the last one
-// and the connection claimed there was another page. A Relay client paginating
-// forward then asked for a page that came back empty, for ever.
 func TestConnectionHasNextPageWithBothCursors(t *testing.T) {
 	built := widgetSchema(t,
 		&Widget{Key: "1", Name: "one"}, &Widget{Key: "2", Name: "two"}, &Widget{Key: "3", Name: "three"},
@@ -233,8 +220,6 @@ func TestConnectionHasNextPageWithBothCursors(t *testing.T) {
 		"widget 5 follows widget 4, so there is another page")
 }
 
-// collidingEdge is a hand-written type whose name is the one a connection over
-// Widget generates.
 type collidingEdge struct {
 	lightning.Meta `graphql:"WidgetEdge"`
 
@@ -243,11 +228,6 @@ type collidingEdge struct {
 
 // TestGeneratedNameCollisionIsReported checks that a type sharing a name with
 // one a connection generates is an error rather than a coin toss.
-//
-// A GraphQL schema has one namespace. Keeping the first type and dropping the
-// second lost every type reachable only through the loser, and which one won
-// was decided by Go map iteration — so the exported schema was wrong, silently,
-// and differently on each run.
 func TestGeneratedNameCollisionIsReported(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
@@ -268,9 +248,6 @@ func TestGeneratedNameCollisionIsReported(t *testing.T) {
 		return
 	}
 
-	// The builder cannot see a name a plugin generated for a type it never
-	// declared, so the printer is what catches it — and it must catch it the
-	// same way every time rather than on some runs.
 	for range 8 {
 		_, err := graphql.PrintSchema(built)
 		require.ErrorContains(t, err, "both named WidgetEdge")

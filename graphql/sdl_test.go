@@ -69,7 +69,6 @@ func TestPrintSchema(t *testing.T) {
 		require.Contains(t, sdl, want, "printed schema:\n%s", sdl)
 	}
 
-	// Output must be stable so it can be committed and diffed.
 	again, err := graphql.PrintSchema(sdlTestSchema(t))
 	require.NoError(t, err)
 	require.Equal(t, sdl, again)
@@ -96,7 +95,6 @@ func TestPrintSchemaRoundTrips(t *testing.T) {
 		require.Contains(t, astSchema.Types, name, "printed schema:\n%s", sdl)
 	}
 
-	// Nullability survives: a *string field is nullable, a string field is not.
 	inner := astSchema.Types["SDLNestedArg"]
 	require.Equal(t, "String!", fieldTypeString(t, inner, "x"))
 	require.Equal(t, "String", fieldTypeString(t, inner, "y"))
@@ -140,7 +138,6 @@ func TestPrintSchemaRejectsANameCollision(t *testing.T) {
 		return &graphql.Field{Type: &graphql.NonNull{Type: shared}}
 	}
 
-	// Two different objects, both called Thing.
 	first := &graphql.Object{Name: "Thing", Fields: map[string]*graphql.Field{"a": stringField()}}
 	second := &graphql.Object{Name: "Thing", Fields: map[string]*graphql.Field{"b": stringField()}}
 
@@ -154,8 +151,6 @@ func TestPrintSchemaRejectsANameCollision(t *testing.T) {
 		},
 	}
 
-	// Whichever type collect happens to reach first, the answer must be the
-	// same error every time.
 	for range 8 {
 		_, err := graphql.PrintSchema(built)
 		require.Error(t, err)
@@ -166,14 +161,6 @@ func TestPrintSchemaRejectsANameCollision(t *testing.T) {
 // TestPrintSchemaNamesAnonymousInputsDeterministically checks that an input
 // object the schema left unnamed gets the same generated name every time, and
 // that printing does not modify the schema it is printing.
-//
-// The name used to come from a counter on the printer written straight into the
-// InputObject, so printing the same schema twice produced two different names,
-// two concurrent prints were a data race, and the name depended on map
-// iteration order.
-//
-// The schema builder names every input object after the Go type it came from,
-// so this is only reachable for a schema assembled by hand.
 func TestPrintSchemaNamesAnonymousInputsDeterministically(t *testing.T) {
 	build := func() *graphql.Schema {
 		str := &graphql.NonNull{Type: &graphql.Scalar{Type: "String"}}
@@ -198,13 +185,10 @@ func TestPrintSchemaNamesAnonymousInputsDeterministically(t *testing.T) {
 	first, err := graphql.PrintSchema(built)
 	require.NoError(t, err)
 
-	// The same schema printed again, which used to bump a counter stored on the
-	// schema itself and so produce a different name.
 	second, err := graphql.PrintSchema(built)
 	require.NoError(t, err)
 	require.Equal(t, first, second, "printing twice must give the same document")
 
-	// And a fresh build of the same schema, which is what a CI run does.
 	third, err := graphql.PrintSchema(build())
 	require.NoError(t, err)
 	require.Equal(t, first, third, "the name must not depend on process state")

@@ -181,8 +181,6 @@ func TestParseUnsupported(t *testing.T) {
 }
 
 func TestParseRequiredVariableDefinitionWithDefaultValue(t *testing.T) {
-	// A non-null variable is allowed to declare a default value: the default is
-	// what makes it satisfiable without the caller supplying one.
 	query, err := Parse(`
 query Operation($x: Int! = 2) {
 	field(x: $x)
@@ -197,7 +195,6 @@ query Operation($x: Int! = 2) {
 }
 
 func TestParseFillInDefaultValues(t *testing.T) {
-	// Fill in default values when provided.
 	query, err := Parse(`
 query Operation($x: int64 = 2) {
 	field(x: $x)

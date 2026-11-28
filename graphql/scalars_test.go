@@ -78,8 +78,6 @@ func TestStandardScalarNames(t *testing.T) {
 		require.Contains(t, sdl, "  "+field+": "+want+"\n", "field %s in:\n%s", field, sdl)
 	}
 
-	// The five built-in scalars come from the specification and must not be
-	// redeclared; the custom ones must be.
 	for _, builtin := range []string{"String", "Int", "Float", "Boolean", "ID"} {
 		require.NotContains(t, sdl, "scalar "+builtin+"\n", "built-in scalar %s must not be redeclared", builtin)
 	}

@@ -31,9 +31,6 @@ func testHTTPRequest(req *http.Request) *httptest.ResponseRecorder {
 	return rr
 }
 
-// postQuery is the happy-path request body used by several tests. The variable
-// is declared non-null because mirror's value argument is non-null, and the
-// validator rejects a nullable variable in a non-null position.
 const postQuery = `{"query": "query TestQuery($value: Int64!) { mirror(value: $value) }", "variables": { "value": 1 }}`
 
 func assertBody(t *testing.T, rr *httptest.ResponseRecorder, want string) {

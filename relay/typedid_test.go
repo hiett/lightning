@@ -30,8 +30,6 @@ func typedIDSchema(t *testing.T) *graphql.Schema {
 	relay.Node(b, loader(fetchUser))
 
 	b.Query().FieldArgs("taskByID", func(ctx context.Context, _ *lightning.Root, args doneArgs) (*Task, error) {
-		// args.ID.Local is the type-local identifier, already decoded and
-		// already known to name a Task.
 		return tasks[args.ID.Local], nil
 	})
 	b.Query().FieldArgs("anythingByID", func(ctx context.Context, _ *lightning.Root, args anyArgs) (string, error) {
@@ -62,10 +60,6 @@ func TestTypedIDArrivesDecoded(t *testing.T) {
 
 // TestTypedIDRejectsAnotherTypesID is the check a hand-written helper usually
 // forgets: a user's identifier where a task's was asked for.
-//
-// It is caught while the query is prepared, which is earlier than a resolver
-// could catch it — nothing has run by then — and it is a client error, so the
-// message survives sanitisation.
 func TestTypedIDRejectsAnotherTypesID(t *testing.T) {
 	err := prepareErr(t, typedIDSchema(t), fmt.Sprintf(`{ taskByID(id: %q, done: true) { title } }`, globalID(t, "User", "u1")))
 	require.Error(t, err)
@@ -73,8 +67,6 @@ func TestTypedIDRejectsAnotherTypesID(t *testing.T) {
 		"expected the global id of a Task, but this one names a User")
 }
 
-// prepareErr parses and prepares a query, returning whatever went wrong. An
-// argument is parsed here, before anything executes.
 func prepareErr(t *testing.T, schema *graphql.Schema, query string) error {
 	t.Helper()
 	_, err := schema.Prepare(graphql.Request{Query: query})

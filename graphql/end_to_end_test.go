@@ -12,8 +12,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// pathInner and pathExpensive nest deeply enough for an error to have a path
-// worth printing.
 type pathInner struct {
 	lightning.Meta `graphql:"inner"`
 }
@@ -77,8 +75,6 @@ func TestPathError(t *testing.T) {
 
 	e = graphql.NewExecutorWrapper(t)
 	_, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
-	// A client-safe error is decorated with its path like any other, so that a
-	// client can tell which field failed; the message is recoverable from it.
 	if err == nil || err.Error() != "safe: safe safe" {
 		t.Errorf("bad error: %v", err)
 	}
@@ -191,9 +187,6 @@ func TestEnum(t *testing.T) {
 	e = graphql.NewExecutorWrapper(t)
 	val, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.Nil(t, err)
-	// A pointer to an enum resolves to the enum's name, as the value form does.
-	// The old builder gave a *enumType field a plain number type, so the same
-	// value came back as 1 through one field and "firstField" through another.
 	assert.Equal(t, map[string]interface{}{
 		"pointerret": "firstField",
 	}, internal.AsJSON(val))
@@ -247,19 +240,16 @@ func TestArgumentOptionality(t *testing.T) {
 		"testArg": float64(5),
 	}
 
-	// An optional argument that is passed in returns successfully.
 	verifyArgumentOption(t, builtSchema.Query, `
 		query getOptional($testArg: Int64) {
 			optional(x: $testArg)
 		}`, filledVariables, `{"optional": "5"}`)
 
-	// An optional argument that is omitted returns successfully.
 	verifyArgumentOption(t, builtSchema.Query, `
 			query getOptional($testArg: Int64) {
 				optional(x: $testArg)
 			}`, emptyVariables, `{"optional": "-1"}`)
 
-	// A mandatory argument that is passed in returns successfully.
 	verifyArgumentOption(t, builtSchema.Query, `
 		query getMandatory($testArg: Int64!) {
 			mandatory(x: $testArg)

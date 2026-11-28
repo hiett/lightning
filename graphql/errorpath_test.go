@@ -49,7 +49,6 @@ func TestErrorPath(t *testing.T) {
 	require.Equal(t, []interface{}{"rows", 1, "loud"}, errs[0].Path,
 		"path must be outermost-first, use the field's alias, and carry the list index as a number")
 
-	// And it must serialise that way too.
 	encoded, jsonErr := json.Marshal(graphql.NewResponse(nil, err))
 	require.NoError(t, jsonErr)
 	require.JSONEq(t,
