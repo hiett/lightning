@@ -1,15 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { merge, stripKeys, type JsonValue, type MergeValue } from "./merge.js";
+import { merge, toJson, type JsonValue, type MergeValue } from "./merge.js";
 
 /**
- * Every case below was produced by running the real differ -- diff.Diff from
- * diff/diff.go -- over the `previous` and `next` values, so these are the exact
- * bytes a lightning server puts on the wire rather than a reading of the spec.
- *
- * The assertion is stripKeys(merge(previous, diff)) == stripKeys(next): merging
- * has to reproduce the server's new value, up to the __key fields the server
- * removes from anything it sends in full.
+ * Each diff is what the server's differ (live/diff.go) sends for `previous`
+ * and `next`, and merging it onto `previous` must give `next`.
  */
 const groundTruth: ReadonlyArray<{
   name: string;
@@ -42,15 +37,15 @@ const groundTruth: ReadonlyArray<{
     next: [1, 2, 3, 4],
   },
   {
-    name: "doc: __key example",
+    name: "doc: id example",
     previous: [
-      { __key: 10, age: 20, name: "bob" },
-      { __key: 13, name: "alice" },
+      { id: 10, age: 20, name: "bob" },
+      { id: 13, name: "alice" },
     ],
     diff: { $: [1, 0], "1": { age: 23 } },
     next: [
-      { __key: 13, name: "alice" },
-      { __key: 10, age: 23, name: "bob" },
+      { id: 13, name: "alice" },
+      { id: 10, age: 23, name: "bob" },
     ],
   },
   {
@@ -106,11 +101,11 @@ const groundTruth: ReadonlyArray<{
   {
     name: "initial snapshot (previous nil)",
     previous: null,
-    diff: [{ users: [{ age: 20, name: "bob" }, { name: "alice" }] }],
+    diff: [{ users: [{ id: 10, age: 20, name: "bob" }, { id: 13, name: "alice" }] }],
     next: {
       users: [
-        { __key: 10, age: 20, name: "bob" },
-        { __key: 13, name: "alice" },
+        { id: 10, age: 20, name: "bob" },
+        { id: 13, name: "alice" },
       ],
     },
   },
@@ -146,10 +141,10 @@ const groundTruth: ReadonlyArray<{
     next: { a: { b: 9, c: 2 } },
   },
   {
-    name: "map: __key changed in slot",
-    previous: { __key: 1, n: "a" },
-    diff: [{ n: "b" }],
-    next: { __key: 2, n: "b" },
+    name: "map: id changed in slot",
+    previous: { id: 1, n: "a" },
+    diff: [{ id: 2, n: "b" }],
+    next: { id: 2, n: "b" },
   },
   {
     name: "map: scalar -> object",
@@ -210,10 +205,10 @@ const groundTruth: ReadonlyArray<{
     next: { a: 1, b: "x" },
   },
   {
-    name: "new field: keyed object, key stripped by the server",
+    name: "new field: keyed object",
     previous: { a: 1 },
-    diff: { b: [{ c: 2 }] },
-    next: { a: 1, b: { __key: 7, c: 2 } },
+    diff: { b: [{ id: 7, c: 2 }] },
+    next: { a: 1, b: { id: 7, c: 2 } },
   },
   {
     name: "new field: nested one execution down",
@@ -238,36 +233,34 @@ const groundTruth: ReadonlyArray<{
   {
     name: "keyed: append carol",
     previous: [
-      { __key: 10, name: "bob" },
-      { __key: 13, name: "alice" },
+      { id: 10, name: "bob" },
+      { id: 13, name: "alice" },
     ],
-    // The shape every Relay connection append produces, and the one the Go
-    // merge crashes on.
-    diff: { $: [[0, 2], -1], "2": [{ name: "carol" }] },
+    diff: { $: [[0, 2], -1], "2": [{ id: 99, name: "carol" }] },
     next: [
-      { __key: 10, name: "bob" },
-      { __key: 13, name: "alice" },
-      { __key: 99, name: "carol" },
+      { id: 10, name: "bob" },
+      { id: 13, name: "alice" },
+      { id: 99, name: "carol" },
     ],
   },
   {
     name: "keyed: prepend + edit",
     previous: [
-      { __key: "a", n: 1 },
-      { __key: "b", n: 2 },
+      { id: "a", n: 1 },
+      { id: "b", n: 2 },
     ],
-    diff: { $: [-1, [0, 2]], "0": [{ n: 3 }], "2": { n: 22 } },
+    diff: { $: [-1, [0, 2]], "0": [{ id: "c", n: 3 }], "2": { n: 22 } },
     next: [
-      { __key: "c", n: 3 },
-      { __key: "a", n: 1 },
-      { __key: "b", n: 22 },
+      { id: "c", n: 3 },
+      { id: "a", n: 1 },
+      { id: "b", n: 22 },
     ],
   },
   {
     name: "keyed: remove middle",
-    previous: [{ __key: "a" }, { __key: "b" }, { __key: "c" }],
+    previous: [{ id: "a" }, { id: "b" }, { id: "c" }],
     diff: { $: [0, 2] },
-    next: [{ __key: "a" }, { __key: "c" }],
+    next: [{ id: "a" }, { id: "c" }],
   },
   {
     name: "connection edges",
@@ -275,22 +268,22 @@ const groundTruth: ReadonlyArray<{
       viewer: {
         feed: {
           edges: [
-            { cursor: "MQ==", node: { __key: "1", id: "1", title: "one" } },
-            { cursor: "Mg==", node: { __key: "2", id: "2", title: "two" } },
+            { cursor: "MQ==", node: { id: "1", title: "one" } },
+            { cursor: "Mg==", node: { id: "2", title: "two" } },
           ],
           pageInfo: { endCursor: "Mg==", hasNextPage: true },
         },
       },
     },
-    // No "$" on `edges`: edge objects carry no __key, so they all hash to the
-    // same bucket and line up positionally. The reorder is lost and each slot
-    // is repaired by replacing the node instead.
+    // Edges match by cursor, so the move is a reorder and only the change to
+    // the surviving edge is sent.
     diff: {
       viewer: {
         feed: {
           edges: {
-            "0": { cursor: "Mg==", node: [{ id: "2", title: "TWO" }] },
-            "1": { cursor: "Mw==", node: [{ id: "3", title: "three" }] },
+            $: [1, -1],
+            "0": { node: { title: "TWO" } },
+            "1": [{ cursor: "Mw==", node: { id: "3", title: "three" } }],
           },
           pageInfo: { endCursor: "Mw==", hasNextPage: false },
         },
@@ -300,8 +293,8 @@ const groundTruth: ReadonlyArray<{
       viewer: {
         feed: {
           edges: [
-            { cursor: "Mg==", node: { __key: "2", id: "2", title: "TWO" } },
-            { cursor: "Mw==", node: { __key: "3", id: "3", title: "three" } },
+            { cursor: "Mg==", node: { id: "2", title: "TWO" } },
+            { cursor: "Mw==", node: { id: "3", title: "three" } },
           ],
           pageInfo: { endCursor: "Mw==", hasNextPage: false },
         },
@@ -323,20 +316,20 @@ const groundTruth: ReadonlyArray<{
   {
     name: "array with nulls and keys",
     previous: [
-      { __key: "0" },
-      { __key: "1" },
-      { __key: "2" },
-      { __key: "3" },
+      { id: "0" },
+      { id: "1" },
+      { id: "2" },
+      { id: "3" },
       null,
     ],
-    diff: { $: [4, 3, -1, [0, 2], -1], "2": [{}], "5": [{}] },
+    diff: { $: [4, 3, -1, [0, 2], -1], "2": [{ id: "-1" }], "5": [{ id: "4" }] },
     next: [
       null,
-      { __key: "3" },
-      { __key: "-1" },
-      { __key: "0" },
-      { __key: "1" },
-      { __key: "4" },
+      { id: "3" },
+      { id: "-1" },
+      { id: "0" },
+      { id: "1" },
+      { id: "4" },
     ],
   },
   {
@@ -348,11 +341,11 @@ const groundTruth: ReadonlyArray<{
   {
     name: "deep nested change",
     previous: {
-      a: { b: { c: [{ __key: 1, d: "x" }, { __key: 2, d: "y" }] } },
+      a: { b: { c: [{ id: 1, d: "x" }, { id: 2, d: "y" }] } },
     },
     diff: { a: { b: { c: { "1": { d: "z" } } } } },
     next: {
-      a: { b: { c: [{ __key: 1, d: "x" }, { __key: 2, d: "z" }] } },
+      a: { b: { c: [{ id: 1, d: "x" }, { id: 2, d: "z" }] } },
     },
   },
   {
@@ -367,7 +360,7 @@ describe("merge against real server diffs", () => {
   for (const testCase of groundTruth) {
     it(testCase.name, () => {
       const merged = merge(testCase.previous, testCase.diff);
-      expect(stripKeys(merged)).toEqual(stripKeys(testCase.next));
+      expect(toJson(merged)).toEqual(toJson(testCase.next));
     });
   }
 });
@@ -421,25 +414,25 @@ describe("the examples in diff.go's package documentation", () => {
     ]);
   });
 
-  // old = [{"__key": 10, "name": "bob", "age": 20},
-  //        {"__key": 13, "name": "alice"}]
-  // new = [{"__key": 13, "name": "alice"},
-  //        {"__key": 10, "name": "bob", "age": 23}]
+  // old = [{"id": 10, "name": "bob", "age": 20},
+  //        {"id": 13, "name": "alice"}]
+  // new = [{"id": 13, "name": "alice"},
+  //        {"id": 10, "name": "bob", "age": 23}]
   // diff = {"$": [1, 0], "1": {"age": 23}}
   it("reorders keyed objects and then updates one of them", () => {
     const merged = merge(
       [
-        { __key: 10, name: "bob", age: 20 },
-        { __key: 13, name: "alice" },
+        { id: 10, name: "bob", age: 20 },
+        { id: 13, name: "alice" },
       ],
       { $: [1, 0], "1": { age: 23 } },
     );
 
-    // __key survives in the accumulated value: it is what the next diff's
+    // id survives in the accumulated value: it is what the next diff's
     // reordering was computed against.
     expect(merged).toEqual([
-      { __key: 13, name: "alice" },
-      { __key: 10, name: "bob", age: 23 },
+      { id: 13, name: "alice" },
+      { id: 10, name: "bob", age: 23 },
     ]);
   });
 });
@@ -478,11 +471,11 @@ describe("the reorder field", () => {
   it("leaves a slot empty when a -1 is not filled by the diff", () => {
     // A correct server always fills it. If one does not, the hole becomes null
     // rather than a crash or a silently shortened array.
-    expect(stripKeys(merge(["a"], { $: [-1, 0] }))).toEqual([null, "a"]);
+    expect(toJson(merge(["a"], { $: [-1, 0] }))).toEqual([null, "a"]);
   });
 
   it("survives a source index past the end of the previous array", () => {
-    expect(stripKeys(merge(["a"], { $: [5] }))).toEqual([null]);
+    expect(toJson(merge(["a"], { $: [5] }))).toEqual([null]);
   });
 
   it("keeps later slots aligned when a run is malformed", () => {
@@ -490,7 +483,7 @@ describe("the reorder field", () => {
     // for two slots, and the index keys below it address slots. Dropping it
     // would slide "c" down to index 0 and put the repairs in the wrong places.
     expect(
-      stripKeys(
+      toJson(
         merge(["a", "b", "c"], { $: [["x", 2], 2], "0": "A", "1": "B" }),
       ),
     ).toEqual(["A", "B", "c"]);
@@ -499,9 +492,9 @@ describe("the reorder field", () => {
   it("ignores an index key that is not a plain decimal index", () => {
     // Number("") is 0 and Number("01") is 1, so either would otherwise write
     // over a slot nobody addressed.
-    expect(stripKeys(merge(["a", "b"], { "": "X" }))).toEqual(["a", "b"]);
-    expect(stripKeys(merge(["a", "b"], { "01": "X" }))).toEqual(["a", "b"]);
-    expect(stripKeys(merge(["a", "b"], { " 1": "X" }))).toEqual(["a", "b"]);
+    expect(toJson(merge(["a", "b"], { "": "X" }))).toEqual(["a", "b"]);
+    expect(toJson(merge(["a", "b"], { "01": "X" }))).toEqual(["a", "b"]);
+    expect(toJson(merge(["a", "b"], { " 1": "X" }))).toEqual(["a", "b"]);
   });
 });
 
@@ -669,34 +662,24 @@ describe("applying a sequence of diffs", () => {
   });
 });
 
-describe("stripKeys", () => {
-  it("removes __key recursively", () => {
-    expect(
-      stripKeys({
-        __key: "foo",
-        arr: ["x", "y", "z", { __key: "bar", q: "w" }],
-      }),
-    ).toEqual({ arr: ["x", "y", "z", { q: "w" }] });
-  });
+describe("toJson", () => {
+  it("copies, so the merge state stays apart from what Relay holds", () => {
+    const payload = merge(undefined, [{ id: 1, a: { id: 2, b: 3 } }]);
 
-  it("copies, so the merge state keeps its keys for the next diff", () => {
-    const payload = merge(undefined, [{ __key: 1, a: { __key: 2, b: 3 } }]);
+    const copy = toJson(payload) as Record<string, unknown>;
 
-    const stripped = stripKeys(payload) as Record<string, unknown>;
-
-    expect(stripped).toEqual({ a: { b: 3 } });
-    expect(payload).toEqual({ __key: 1, a: { __key: 2, b: 3 } });
-    expect(stripped["a"]).not.toBe((payload as Record<string, unknown>)["a"]);
+    expect(copy).toEqual({ id: 1, a: { id: 2, b: 3 } });
+    expect(copy["a"]).not.toBe((payload as Record<string, unknown>)["a"]);
   });
 
   it("leaves everything else alone", () => {
-    expect(stripKeys({ a: [1, "two", true, null] })).toEqual({
+    expect(toJson({ a: [1, "two", true, null] })).toEqual({
       a: [1, "two", true, null],
     });
   });
 
   it("renders an unfilled array slot as null", () => {
     // undefined is not JSON and Relay would not know what to do with it.
-    expect(stripKeys([undefined, 1])).toEqual([null, 1]);
+    expect(toJson([undefined, 1])).toEqual([null, 1]);
   });
 });

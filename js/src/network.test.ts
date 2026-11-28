@@ -126,7 +126,7 @@ describe("a query", () => {
     transport.last().emit({
       id: "0",
       type: "update",
-      message: [{ users: [{ __key: "1", id: "1", name: "bob" }] }],
+      message: [{ users: [{ id: "1", name: "bob" }] }],
     });
 
     await expect(pending).resolves.toEqual({
@@ -238,7 +238,7 @@ describe("a mutation", () => {
     transport.last().emit({
       id: "0",
       type: "result",
-      message: [{ setName: { __key: "1", id: "1", name: "alice" } }],
+      message: [{ setName: { id: "1", name: "alice" } }],
     });
 
     await expect(pending).resolves.toEqual({
@@ -322,7 +322,7 @@ describe("a live query", () => {
     expect(emitted.errors).toEqual([]);
   });
 
-  it("keeps __key out of what Relay is handed and in the merge state", async () => {
+  it("keeps what Relay is handed apart from the merge state", async () => {
     const { transport, network } = await buildOpen();
     const emitted = collect(
       network.execute(request("S", "subscription"), {}, {}),
@@ -331,7 +331,7 @@ describe("a live query", () => {
     transport.last().emit({
       id: "0",
       type: "update",
-      message: [{ user: { __key: "u1", name: "bob", tags: ["a"] } }],
+      message: [{ user: { name: "bob", tags: ["a"] } }],
     });
     expect(emitted.values[0]).toEqual({
       data: { user: { name: "bob", tags: ["a"] } },
@@ -349,7 +349,7 @@ describe("a live query", () => {
     });
 
     // The diff mentions only `name`, so `tags` can only have come from a merge
-    // state that survived both the strip and the caller's meddling.
+    // state that survived the caller's meddling.
     expect(emitted.values[1]).toEqual({
       data: { user: { name: "alice", tags: ["a"] } },
     });

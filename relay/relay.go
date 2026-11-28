@@ -220,14 +220,6 @@ func (r *Relay) BeforeBuild(b *lightning.Builder) error {
 		r.byName[node.name] = node
 
 		declared.AddField("id", r.idField(func(any) (*nodeType, error) { return node, nil }))
-		declared.SetKeyField(&graphql.Field{
-			Type:           &graphql.NonNull{Type: lightning.ScalarType("String")},
-			ParseArguments: noArguments,
-			Inline:         true,
-			Resolve: func(_ context.Context, source, _ any) (any, error) {
-				return node.localID(source)
-			},
-		})
 	}
 
 	for goType, node := range r.nodes {

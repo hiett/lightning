@@ -73,22 +73,16 @@ type operation int
 const (
 	opQuery operation = iota
 	opMutation
-	opSubscription
 )
 
 func (o operation) String() string {
-	switch o {
-	case opQuery:
+	if o == opQuery {
 		return "Query"
-	case opMutation:
-		return "Mutation"
-	default:
-		return "Subscription"
 	}
+	return "Mutation"
 }
 
-// Root is the parent type of a root operation field. A resolver on Query,
-// Mutation or Subscription receives one, and has nothing to read from it.
+// Root is the parent of a Query or Mutation field.
 type Root struct{}
 
 // New returns a Builder with the given plugins installed.
@@ -186,9 +180,6 @@ type typeDecl struct {
 
 	// meta carries per-type plugin data.
 	meta map[string]any
-
-	// keyField identifies one value of this type for the live-query diff.
-	keyField *graphql.Field
 }
 
 type enumValue struct {
@@ -259,9 +250,8 @@ func (b *Builder) Build() (*graphql.Schema, error) {
 
 	schema := &graphql.Schema{}
 	for op, decl := range map[operation]*typeDecl{
-		opQuery:        b.roots[opQuery],
-		opMutation:     b.roots[opMutation],
-		opSubscription: b.roots[opSubscription],
+		opQuery:    b.roots[opQuery],
+		opMutation: b.roots[opMutation],
 	} {
 		if decl == nil {
 			continue
@@ -279,8 +269,6 @@ func (b *Builder) Build() (*graphql.Schema, error) {
 			schema.Query = object
 		case opMutation:
 			schema.Mutation = object
-		case opSubscription:
-			schema.Subscription = object
 		}
 	}
 

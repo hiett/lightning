@@ -271,11 +271,10 @@ func TestNullableListsResolveToNull(t *testing.T) {
 // TestReservedFieldNamesAreRejected keeps a field the executor would shadow
 // from being declared at all.
 //
-// The executor answers __typename itself and supplies __key from the type's
-// key, so a field declared under either name would never be called — which is
-// the kind of silence this API exists to prevent.
+// The executor answers __typename itself, so a field declared under that name
+// would never be called.
 func TestReservedFieldNamesAreRejected(t *testing.T) {
-	for _, name := range []string{"__typename", "__key"} {
+	for _, name := range []string{"__typename"} {
 		t.Run(name, func(t *testing.T) {
 			b := lightning.New()
 			lightning.Object[Task](b).Attr(name, func(t *Task) string { return "nope" })

@@ -1,55 +1,43 @@
-// Package schema is the example application's data store and GraphQL schema.
-//
-// It exists to exercise, end to end, the pieces a Relay client needs from
-// lightning: an interface, the Node interface and global identifiers, a Relay
-// connection, a mutation, and a live query that updates when the data changes.
+// Package schema is the example application: an in-memory store and the
+// GraphQL schema over it.
 package schema
 
 import (
 	"context"
 	"fmt"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/hiett/lightning"
-	"github.com/hiett/lightning/invalidation"
+	"github.com/hiett/lightning/live"
 )
 
-// Task is a unit of work.
-//
-// Everything the schema knows about this type is written here: its GraphQL
-// name, its description, which fields are exposed, and what each one means.
 type Task struct {
-	lightning.Meta `graphql:"Task" description:"A unit of work."`
+	lightning.Meta `description:"A unit of work."`
 
 	Key     string    `graphql:"-"`
 	Title   string    `description:"What needs doing."`
 	Done    bool      `description:"Whether it has been done."`
-	OwnerID string    `graphql:"-"`
 	Added   time.Time `description:"When it was added."`
+	OwnerID string    `graphql:"-"`
 }
 
-// NodeID gives the task its type-local identifier, which is all relay.Node
-// needs beyond a way to fetch one.
 func (t *Task) NodeID() string { return t.Key }
 
-// User is a person.
 type User struct {
-	lightning.Meta `graphql:"User" description:"A person."`
+	lightning.Meta `description:"A person."`
 
 	Key   string `graphql:"-"`
-	Name  string `description:"The user's display name."`
+	Name  string `description:"Their display name."`
 	Email string `description:"Where to reach them."`
 }
 
 func (u *User) NodeID() string      { return u.Key }
 func (u *User) DisplayName() string { return u.Name }
 
-// Team is a group of people. It exists so that Actor has more than one possible
-// type, which is what makes the interface worth having.
 type Team struct {
-	lightning.Meta `graphql:"Team" description:"A group of people."`
+	lightning.Meta `description:"A group of people."`
 
 	Key     string `graphql:"-"`
 	Name    string `description:"The team's display name."`
@@ -59,14 +47,11 @@ type Team struct {
 func (t *Team) NodeID() string      { return t.Key }
 func (t *Team) DisplayName() string { return t.Name }
 
-// Actor is whoever a task belongs to: an ordinary Go interface, which is what a
-// GraphQL interface is backed by. A resolver returns a *User or a *Team and the
-// schema works out which type that is.
+// Actor is whoever a task belongs to.
 type Actor interface {
 	DisplayName() string
 }
 
-// Status is how far along a task is.
 type Status int32
 
 const (
@@ -74,19 +59,10 @@ const (
 	StatusDone
 )
 
-// Invalidation keys. Their granularity is a design choice: a live query that
-// read one task re-runs when that task changes, and one that read the list
-// re-runs when the list changes.
-const taskListKey = "tasks"
-
-func taskKey(id string) string { return "task:" + id }
-func userKey(id string) string { return "user:" + id }
-func teamKey(id string) string { return "team:" + id }
-
-// Store is an in-memory database. Every read records an invalidation key and
-// every write announces one, which is the whole contract a live query needs.
+// Store keeps everything in memory. Reads say which keys they depend on and
+// writes say which keys they changed, which is all a live query needs.
 type Store struct {
-	invalidator *invalidation.Invalidator
+	changes *live.Invalidator
 
 	mu    sync.RWMutex
 	tasks map[string]*Task
@@ -95,24 +71,23 @@ type Store struct {
 	next  int
 }
 
-// NewStore returns a store seeded with a little data.
-func NewStore(invalidator *invalidation.Invalidator) *Store {
+func NewStore() *Store {
 	s := &Store{
-		invalidator: invalidator,
-		tasks:       map[string]*Task{},
-		users:       map[string]*User{},
-		teams:       map[string]*Team{},
+		changes: live.NewInvalidator(),
+		tasks:   map[string]*Task{},
+		users: map[string]*User{
+			"u1": {Key: "u1", Name: "Ada", Email: "ada@example.com"},
+			"u2": {Key: "u2", Name: "Grace", Email: "grace@example.com"},
+		},
+		teams: map[string]*Team{
+			"t1": {Key: "t1", Name: "Platform", Members: 4},
+		},
 	}
-
-	s.users["u1"] = &User{Key: "u1", Name: "Ada", Email: "ada@example.com"}
-	s.users["u2"] = &User{Key: "u2", Name: "Grace", Email: "grace@example.com"}
-	s.teams["t1"] = &Team{Key: "t1", Name: "Platform", Members: 4}
 
 	start := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	for i, seed := range []struct {
-		title string
-		owner string
-		done  bool
+		title, owner string
+		done         bool
 	}{
 		{"Write the schema", "u1", true},
 		{"Export schema.graphql", "u1", true},
@@ -120,83 +95,53 @@ func NewStore(invalidator *invalidation.Invalidator) *Store {
 		{"Paginate the task list", "t1", false},
 		{"Make it live", "u2", false},
 	} {
-		id := s.newID()
-		s.tasks[id] = &Task{
-			Key:     id,
-			Title:   seed.title,
-			OwnerID: seed.owner,
-			Done:    seed.done,
-			Added:   start.Add(time.Duration(i) * time.Hour),
-		}
+		s.insert(&Task{Title: seed.title, OwnerID: seed.owner, Done: seed.done, Added: start.Add(time.Duration(i) * time.Hour)})
 	}
-
 	return s
 }
 
-func (s *Store) newID() string {
+func (s *Store) insert(task *Task) *Task {
 	s.next++
-	return fmt.Sprintf("task%d", s.next)
-}
-
-// depend records an invalidation key, if there is an invalidator to record it
-// with. The schema exporter builds a store without one.
-func (s *Store) depend(ctx context.Context, keys ...string) {
-	if s.invalidator != nil {
-		s.invalidator.Depend(ctx, keys...)
-	}
-}
-
-func (s *Store) invalidate(ctx context.Context, keys ...string) error {
-	if s.invalidator == nil {
-		return nil
-	}
-	return s.invalidator.Invalidate(ctx, keys...)
+	task.Key = fmt.Sprintf("task%d", s.next)
+	s.tasks[task.Key] = task
+	copied := *task
+	return &copied
 }
 
 // Tasks returns every task, oldest first.
 func (s *Store) Tasks(ctx context.Context) ([]*Task, error) {
-	s.depend(ctx, taskListKey)
-
+	s.changes.Depend(ctx, "tasks")
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
 	tasks := make([]*Task, 0, len(s.tasks))
 	for _, task := range s.tasks {
-		// A copy, so a later write cannot mutate a value a live query is still
-		// holding.
 		copied := *task
 		tasks = append(tasks, &copied)
 	}
-	sort.Slice(tasks, func(i, j int) bool {
-		if tasks[i].Added.Equal(tasks[j].Added) {
-			return tasks[i].Key < tasks[j].Key
-		}
-		return tasks[i].Added.Before(tasks[j].Added)
-	})
+	slices.SortFunc(tasks, func(a, b *Task) int { return a.Added.Compare(b.Added) })
 	return tasks, nil
 }
 
-// TasksByID returns the tasks with the given ids.
 func (s *Store) TasksByID(ctx context.Context, ids []string) (map[string]*Task, error) {
-	return byID(s, ctx, ids, s.tasks, taskKey), nil
+	return byID(s, ctx, "task:", s.tasks, ids), nil
 }
 
-// UsersByID returns the users with the given ids.
 func (s *Store) UsersByID(ctx context.Context, ids []string) (map[string]*User, error) {
-	return byID(s, ctx, ids, s.users, userKey), nil
+	return byID(s, ctx, "user:", s.users, ids), nil
 }
 
-// TeamsByID returns the teams with the given ids.
 func (s *Store) TeamsByID(ctx context.Context, ids []string) (map[string]*Team, error) {
-	return byID(s, ctx, ids, s.teams, teamKey), nil
+	return byID(s, ctx, "team:", s.teams, ids), nil
 }
 
-func byID[T any](s *Store, ctx context.Context, ids []string, table map[string]*T, key func(string) string) map[string]*T {
+func byID[T any](s *Store, ctx context.Context, prefix string, table map[string]*T, ids []string) map[string]*T {
 	for _, id := range ids {
-		s.depend(ctx, key(id))
+		s.changes.Depend(ctx, prefix+id)
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+
 	out := make(map[string]*T, len(ids))
 	for _, id := range ids {
 		if row, ok := table[id]; ok {
@@ -207,52 +152,27 @@ func byID[T any](s *Store, ctx context.Context, ids []string, table map[string]*
 	return out
 }
 
-// Status reports how far along a task is.
-func (s *Store) Status(task *Task) Status {
-	if task.Done {
-		return StatusDone
-	}
-	return StatusTodo
-}
-
-// AddTask creates a task and announces that the list changed.
 func (s *Store) AddTask(ctx context.Context, title, ownerID string) (*Task, error) {
 	s.mu.Lock()
-	if _, ok := s.users[ownerID]; !ok {
-		if _, ok := s.teams[ownerID]; !ok {
-			s.mu.Unlock()
-			return nil, fmt.Errorf("no owner %q", ownerID)
-		}
-	}
+	defer s.changes.Invalidate("tasks")
+	defer s.mu.Unlock()
 
-	id := s.newID()
-	task := &Task{Key: id, Title: title, OwnerID: ownerID, Added: time.Now().UTC()}
-	s.tasks[id] = task
-	copied := *task
-	s.mu.Unlock()
-
-	if err := s.invalidate(ctx, taskListKey); err != nil {
-		return nil, err
+	if s.users[ownerID] == nil && s.teams[ownerID] == nil {
+		return nil, fmt.Errorf("no owner %q", ownerID)
 	}
-	return &copied, nil
+	return s.insert(&Task{Title: title, OwnerID: ownerID, Added: time.Now().UTC()}), nil
 }
 
-// SetTaskDone changes a task and announces that it, and the list, changed.
 func (s *Store) SetTaskDone(ctx context.Context, id string, done bool) (*Task, error) {
 	s.mu.Lock()
+	defer s.changes.Invalidate("tasks", "task:"+id)
+	defer s.mu.Unlock()
+
 	task, ok := s.tasks[id]
 	if !ok {
-		s.mu.Unlock()
 		return nil, fmt.Errorf("no task %q", id)
 	}
 	task.Done = done
 	copied := *task
-	s.mu.Unlock()
-
-	// Both keys: a live query watching the list sees the change, and so does
-	// one that fetched this single task by its global id.
-	if err := s.invalidate(ctx, taskListKey, taskKey(id)); err != nil {
-		return nil, err
-	}
 	return &copied, nil
 }

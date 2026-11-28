@@ -86,6 +86,26 @@ func (a *AbstractType[I]) Field[R any](name string, resolve func(ctx context.Con
 	return &Field{b: a.b, parent: a.decl, decl: decl}
 }
 
+// Attr declares an interface field computed from the value alone.
+func (a *AbstractType[I]) Attr[R any](name string, resolve func(parent I) R) *Field {
+	decl := &fieldDecl{
+		name:     name,
+		goResult: reflect.TypeFor[R](),
+		source:   callSite(),
+		meta:     map[string]any{},
+		inline:   true,
+		resolve: func(_ context.Context, source, _ any) (any, error) {
+			parent, ok := source.(I)
+			if !ok {
+				return nil, nil
+			}
+			return resolve(parent), nil
+		},
+	}
+	a.decl.fields = append(a.decl.fields, decl)
+	return &Field{b: a.b, parent: a.decl, decl: decl}
+}
+
 // FieldArgs declares an interface field that takes arguments.
 //
 // The arguments are part of the contract: a member must offer the same ones,

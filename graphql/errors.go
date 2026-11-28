@@ -2,8 +2,6 @@ package graphql
 
 import (
 	"fmt"
-
-	"github.com/gorilla/websocket"
 )
 
 type SanitizedError interface {
@@ -83,9 +81,4 @@ func SanitizeError(err error) string {
 		return sanitized.SanitizedError()
 	}
 	return "Internal server error"
-}
-
-func isCloseError(err error) bool {
-	_, ok := err.(*websocket.CloseError)
-	return ok || err == websocket.ErrCloseSent
 }

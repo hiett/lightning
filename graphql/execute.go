@@ -324,9 +324,6 @@ func (e *executor) completeObject(ctx context.Context, values []any, typ *Object
 		}
 		add(selection.Alias, typ.Fields[selection.Name], selection)
 	}
-	if typ.KeyField != nil && wantsKeys(ctx) {
-		add("__key", typ.KeyField, &Selection{})
-	}
 	return units
 }
 

@@ -59,7 +59,6 @@ func (e *Enum) enumValues() []string {
 type Object struct {
 	Name        string
 	Description string
-	KeyField    *Field
 	Fields      map[string]*Field
 
 	// Interfaces holds every interface this object declares it implements,
@@ -221,12 +220,6 @@ type Field struct {
 	Resolve      Resolver
 	ResolveBatch BatchResolver
 	Inline       bool
-}
-
-type Schema struct {
-	Query        Type
-	Mutation     Type
-	Subscription Type
 }
 
 // SelectionSet represents a core GraphQL query

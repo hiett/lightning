@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kylelemons/godebug/pretty"
+	"github.com/stretchr/testify/require"
 
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
@@ -24,7 +25,7 @@ func testHTTPRequest(req *http.Request) *httptest.ResponseRecorder {
 	builtSchema := b.MustBuild()
 
 	rr := httptest.NewRecorder()
-	handler := graphql.HTTPHandler(builtSchema)
+	handler := graphql.Handler(builtSchema)
 
 	handler.ServeHTTP(rr, req)
 	return rr
@@ -51,8 +52,9 @@ func TestHTTPMustPost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A request that never reached execution carries no "data" key at all.
-	assertBody(t, testHTTPRequest(req), `{"errors":[{"message":"request must be a POST"}]}`)
+	rr := testHTTPRequest(req)
+	require.Equal(t, http.StatusMethodNotAllowed, rr.Code)
+	require.JSONEq(t, `{"errors":[{"message":"request must be a POST"}]}`, rr.Body.String())
 }
 
 func TestHTTPParseQuery(t *testing.T) {
@@ -61,7 +63,9 @@ func TestHTTPParseQuery(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	assertBody(t, testHTTPRequest(req), `{"errors":[{"message":"request must include a query"}]}`)
+	rr := testHTTPRequest(req)
+	require.Equal(t, http.StatusBadRequest, rr.Code)
+	require.JSONEq(t, `{"errors":[{"message":"request must include a query"}]}`, rr.Body.String())
 }
 
 func TestHTTPMustHaveQuery(t *testing.T) {

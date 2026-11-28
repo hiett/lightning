@@ -16,5 +16,5 @@ func NewExecutorWrapperWithoutExactErrorMatch(*testing.T) *ExecutorWrapper {
 }
 
 func (*ExecutorWrapper) Execute(ctx context.Context, typ graphql.Type, source any, query *graphql.Query) (any, error) {
-	return graphql.Execute(graphql.WithKeys(ctx), typ, source, query)
+	return graphql.Execute(ctx, typ, source, query)
 }

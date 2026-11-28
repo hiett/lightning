@@ -50,12 +50,6 @@ export type MergeValue =
   | MergeValue[]
   | { [key: string]: MergeValue };
 
-/**
- * The field the server adds to objects of a keyed type so that it can line up
- * array elements across executions. It is a server-side correlation token, not
- * part of any selection set.
- */
-export const KEY_FIELD = "__key";
 
 /** The reordering field of an array diff. */
 const REORDER_KEY = "$";
@@ -288,20 +282,14 @@ function mergeMap(original: MergeValue, update: JsonObject): MergeValue {
   return merged;
 }
 
-/**
- * Returns a deep copy of a merged payload with every {@link KEY_FIELD} removed.
- *
- * Relay normalizes a response against the selection set that produced it, and
- * nothing selected `__key`. The copy is what makes this safe to call on live
- * merge state: the accumulated value keeps its keys for the next diff.
- */
-export function stripKeys(value: MergeValue): JsonValue {
+/** Returns a deep copy of a merged payload, with holes as null. */
+export function toJson(value: MergeValue): JsonValue {
   if (Array.isArray(value)) {
     const out: JsonValue[] = [];
     // An explicit loop rather than .map, which preserves holes: a reordering
     // that pointed past the end of the previous array leaves them behind.
     for (let i = 0; i < value.length; i++) {
-      out.push(stripKeys(value[i]));
+      out.push(toJson(value[i]));
     }
     return out;
   }
@@ -309,10 +297,7 @@ export function stripKeys(value: MergeValue): JsonValue {
   if (isPlainObject(value)) {
     const out: JsonObject = {};
     for (const key of Object.keys(value)) {
-      if (key === KEY_FIELD) {
-        continue;
-      }
-      defineField(out, key, stripKeys(value[key]));
+      defineField(out, key, toJson(value[key]));
     }
     return out;
   }

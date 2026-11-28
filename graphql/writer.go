@@ -1,18 +1,5 @@
 package graphql
 
-import "context"
-
-type keysWantedKey struct{}
-
-func WithKeys(ctx context.Context) context.Context {
-	return context.WithValue(ctx, keysWantedKey{}, true)
-}
-
-func wantsKeys(ctx context.Context) bool {
-	wanted, _ := ctx.Value(keysWantedKey{}).(bool)
-	return wanted
-}
-
 type outputNode struct {
 	e       *executor
 	parent  *outputNode

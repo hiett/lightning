@@ -5,11 +5,11 @@ schema {
 }
 
 """
-Whoever a task belongs to: a person or a team.
+A person or a team.
 """
 interface Actor {
   """
-  The name to show for this actor.
+  The name to show.
   """
   displayName: String!
   """
@@ -29,7 +29,7 @@ type Mutation {
   """
   addTask(
     """
-    The global id of the user or team it belongs to.
+    The user or team it belongs to.
     """
     ownerId: ID!
     """
@@ -38,15 +38,15 @@ type Mutation {
     title: String!
   ): Task
   """
-  Marks a task done, or not done.
+  Marks a task done or not done.
   """
   setTaskDone(
     """
-    The new state.
+    Whether it is done.
     """
     done: Boolean!
     """
-    The task's global id.
+    The task.
     """
     id: ID!
   ): Task
@@ -125,14 +125,35 @@ type Query {
     last: Int
   ): TaskConnection!
   """
-  The signed-in user. This example always signs in as Ada.
+  The signed-in user, who is always Ada.
   """
   viewer: User
 }
 
+"""
+Every query field, kept up to date as its data changes.
+"""
 type Subscription {
   """
-  Every task, pushed again whenever any of them changes.
+  Fetches an object by its global identifier.
+  """
+  node(
+    """
+    The object's global identifier.
+    """
+    id: ID!
+  ): Node
+  """
+  Fetches objects by their global identifiers, in the order given.
+  """
+  nodes(
+    """
+    The objects' global identifiers.
+    """
+    ids: [ID!]!
+  ): [Node]!
+  """
+  Every task, oldest first.
   """
   tasks(
     """
@@ -152,6 +173,10 @@ type Subscription {
     """
     last: Int
   ): TaskConnection!
+  """
+  The signed-in user, who is always Ada.
+  """
+  viewer: User
 }
 
 """
@@ -229,7 +254,7 @@ A group of people.
 """
 type Team implements Actor & Node {
   """
-  The name to show for this actor.
+  The name to show.
   """
   displayName: String!
   """
@@ -256,7 +281,7 @@ A person.
 """
 type User implements Actor & Node {
   """
-  The name to show for this actor.
+  The name to show.
   """
   displayName: String!
   """
@@ -268,7 +293,7 @@ type User implements Actor & Node {
   """
   id: ID!
   """
-  The user's display name.
+  Their display name.
   """
   name: String!
 }

@@ -49,7 +49,7 @@ func (s *Snapshotter) SnapshotQuery(name, query string, opts ...Option) {
 	}
 	require.NoError(s.t, err)
 
-	output, err := graphql.Execute(graphql.WithKeys(context.Background()), s.schema.Query, nil, q)
+	output, err := graphql.Execute(context.Background(), s.schema.Query, nil, q)
 	name = "batchExecutor:" + name
 	if err != nil && opt.recordError {
 		s.Snapshot(name, struct{ Error string }{err.Error()})

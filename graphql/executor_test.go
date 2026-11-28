@@ -27,13 +27,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	a := &graphql.Object{
-		Name: "A",
-		KeyField: &graphql.Field{
-			Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
-				return source, nil
-			},
-			Type: &graphql.Scalar{Type: "string"},
-		},
+		Name:   "A",
 		Fields: make(map[string]*graphql.Field),
 	}
 
@@ -152,17 +146,15 @@ func TestBasic(t *testing.T) {
 	"static": "static",
 	"a": {
 		"value": 0,
-		"__key": 0,
 		"nested": {
-			"value": 1,
-			"__key": 1
+			"value": 1
 		}
 	},
 	"as": [
-		{"value": 0, "valuePtr": null, "__key": 0},
-		{"value": 1, "valuePtr": 1, "__key": 1},
-		{"value": 2, "valuePtr": null, "__key": 2},
-		{"value": 3, "valuePtr": 3, "__key": 3}
+		{"value": 0, "valuePtr": null},
+		{"value": 1, "valuePtr": 1},
+		{"value": 2, "valuePtr": null},
+		{"value": 3, "valuePtr": 3}
 	]
 }`)) {
 		t.Errorf("bad value: %s", internal.MarshalJSON(internal.AsJSON(result)))

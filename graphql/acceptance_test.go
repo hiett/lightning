@@ -11,6 +11,7 @@ import (
 	"github.com/hiett/lightning/graphql/introspection"
 	"github.com/hiett/lightning/internal"
 	"github.com/hiett/lightning/internal/testgraphql"
+	"github.com/hiett/lightning/live"
 	"github.com/hiett/lightning/relay"
 	"github.com/stretchr/testify/require"
 	"github.com/vektah/gqlparser/v2"
@@ -54,7 +55,7 @@ func (v *AcceptanceOther) DisplayName() string { return v.Name }
 func acceptanceSchema(t *testing.T) *graphql.Schema {
 	t.Helper()
 
-	b := lightning.New(relay.Plugin())
+	b := lightning.New(relay.Plugin(), live.Plugin())
 
 	named := lightning.Interface[AcceptanceNamed](b).Name("Named")
 	named.Field("name", func(ctx context.Context, v AcceptanceNamed) (string, error) {
@@ -83,9 +84,6 @@ func acceptanceSchema(t *testing.T) *graphql.Schema {
 
 	b.Mutation().Field("touch", func(ctx context.Context, _ *lightning.Root) (bool, error) {
 		return true, nil
-	})
-	relay.Connection(b.Subscription(), "things", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*AcceptanceThing, error) {
-		return nil, nil
 	})
 
 	return b.MustBuild()

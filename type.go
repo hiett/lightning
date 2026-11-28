@@ -129,31 +129,19 @@ func (b *Builder) Query() *Type[Root] { return b.root(opQuery) }
 // Mutation returns the handle for the mutation root type.
 func (b *Builder) Mutation() *Type[Root] { return b.root(opMutation) }
 
-// Subscription returns the handle for the subscription root type.
-//
-// A subscription in lightning is a live query: the operation runs like a query
-// and runs again whenever a resource it read is invalidated.
-func (b *Builder) Subscription() *Type[Root] { return b.root(opSubscription) }
-
 // rootGoTypes give each operation root a distinct Go identity, so the three
 // share the Root parent type without sharing a declaration.
 type queryRoot struct{ Root }
 type mutationRoot struct{ Root }
-type subscriptionRoot struct{ Root }
 
 func (b *Builder) root(op operation) *Type[Root] {
 	if decl, ok := b.roots[op]; ok {
 		return &Type[Root]{b: b, decl: decl}
 	}
 
-	var goType reflect.Type
-	switch op {
-	case opQuery:
-		goType = reflect.TypeFor[queryRoot]()
-	case opMutation:
+	goType := reflect.TypeFor[queryRoot]()
+	if op == opMutation {
 		goType = reflect.TypeFor[mutationRoot]()
-	default:
-		goType = reflect.TypeFor[subscriptionRoot]()
 	}
 
 	decl := b.declare(goType, kindObject)
@@ -236,8 +224,6 @@ func (b *Builder) buildObject(decl *typeDecl) (graphql.Type, error) {
 	if len(object.Fields) == 0 {
 		return nil, fmt.Errorf("%s has no fields; a GraphQL type needs at least one", decl.name)
 	}
-
-	object.KeyField = decl.keyField
 
 	return object, nil
 }
@@ -343,7 +329,6 @@ func (b *Builder) fieldNames(decl *typeDecl) map[string]bool {
 // one is an error rather than a silent no-op.
 var executorFieldNames = map[string]string{
 	"__typename": "the executor answers it with the concrete type's name",
-	"__key":      "the live-query diff supplies it from the type's key",
 }
 
 // checkFieldName rejects a field the executor would shadow.

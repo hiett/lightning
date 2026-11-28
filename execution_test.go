@@ -36,7 +36,7 @@ func post(t *testing.T, schema *graphql.Schema, query string) string {
 	body, err := json.Marshal(map[string]string{"query": query})
 	require.NoError(t, err)
 	rec := httptest.NewRecorder()
-	graphql.HTTPHandler(schema).ServeHTTP(rec, httptest.NewRequest("POST", "/", bytes.NewReader(body)))
+	graphql.Handler(schema).ServeHTTP(rec, httptest.NewRequest("POST", "/", bytes.NewReader(body)))
 	return rec.Body.String()
 }
 

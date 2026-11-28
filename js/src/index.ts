@@ -32,7 +32,7 @@ export type {
   WebSocketLike,
 } from "./connection.js";
 
-export { merge, stripKeys, KEY_FIELD } from "./merge.js";
+export { merge, toJson } from "./merge.js";
 export type {
   JsonObject,
   JsonScalar,

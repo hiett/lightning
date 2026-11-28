@@ -30,7 +30,7 @@ import {
   type LightningConnectionOptions,
   type SubscriptionHandle,
 } from "./connection.js";
-import { merge, stripKeys, type MergeValue } from "./merge.js";
+import { merge, toJson, type MergeValue } from "./merge.js";
 import type { OperationMessage } from "./protocol.js";
 
 export const ERROR_QUERY_TIMEOUT = "lightning: query timed out";
@@ -248,12 +248,8 @@ function toOperationMessage(
 }
 
 function toGraphQLResponse(payload: MergeValue): GraphQLResponse {
-  // stripKeys deep-copies, which does two things at once: it removes the
-  // server's __key correlation fields, which are not in the selection set and
-  // would make Relay's normalizer complain about an unexpected field, and it
-  // keeps Relay away from the live merge state -- the accumulated value has to
-  // keep its keys for the next diff, and has to not be mutated by a consumer.
-  const data = stripKeys(payload);
+  // A copy, so Relay never holds the merge state the next diff applies to.
+  const data = toJson(payload);
 
   if (data === null || typeof data !== "object" || Array.isArray(data)) {
     // A GraphQL result is the object its selection set describes. Anything else
