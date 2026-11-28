@@ -110,9 +110,9 @@ func runNodeQuery(t *testing.T, built *graphql.Schema, query string) (interface{
 // GraphQL tool assumes exist.
 func TestAcceptanceIntrospectionReportsBuiltinScalars(t *testing.T) {
 	built := acceptanceSchema(t)
-	introspection.AddIntrospectionToSchema(built)
+	introspection.Enable(built)
 
-	raw, err := introspection.RunIntrospectionQuery(built)
+	raw, err := runIntrospection(built)
 	require.NoError(t, err)
 
 	var result struct {
@@ -151,9 +151,9 @@ func TestAcceptanceIntrospectionReportsBuiltinScalars(t *testing.T) {
 // in introspection, not the hardcoded nil they used to be.
 func TestAcceptanceIntrospectionReportsInterfaces(t *testing.T) {
 	built := acceptanceSchema(t)
-	introspection.AddIntrospectionToSchema(built)
+	introspection.Enable(built)
 
-	raw, err := introspection.RunIntrospectionQuery(built)
+	raw, err := runIntrospection(built)
 	require.NoError(t, err)
 
 	var result struct {
@@ -209,8 +209,8 @@ func TestAcceptanceSDLRoundTrips(t *testing.T) {
 	}
 
 	// And the same set of scalars introspection reports.
-	introspection.AddIntrospectionToSchema(built)
-	raw, err := introspection.RunIntrospectionQuery(built)
+	introspection.Enable(built)
+	raw, err := runIntrospection(built)
 	require.NoError(t, err)
 
 	var result struct {
@@ -316,4 +316,16 @@ func loader[T any](fetch func(context.Context, string) (T, error)) *lightning.Lo
 		}
 		return out, nil
 	})
+}
+
+func runIntrospection(schema *graphql.Schema) ([]byte, error) {
+	op, err := schema.Prepare(graphql.Request{Query: introspection.Query})
+	if err != nil {
+		return nil, err
+	}
+	data, err := op.Execute(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(data)
 }

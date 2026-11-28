@@ -146,9 +146,7 @@ func TestInterfaceMembershipIsExplicit(t *testing.T) {
 
 	// Returning an unregistered type through the interface is an error rather
 	// than a wrong __typename.
-	q := graphql.MustParse(`{ owner { displayName } }`, nil)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-	_, err = graphql.Execute(context.Background(), schema.Query, nil, q)
+	_, err = runErr(t, schema, `{ owner { displayName } }`)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "lightning.Implements")
 }

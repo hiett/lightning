@@ -103,9 +103,7 @@ func TestArgumentDefaultApplies(t *testing.T) {
 func TestRequiredArgumentIsRequired(t *testing.T) {
 	schema := statusSchema(t)
 
-	q, err := graphql.Parse(`{ search(tags: []) { title } }`, nil)
-	require.NoError(t, err)
-	err = graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet)
+	_, err := schema.Prepare(graphql.Request{Query: `{ search(tags: []) { title } }`})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "term")
 }
@@ -115,9 +113,7 @@ func TestRequiredArgumentIsRequired(t *testing.T) {
 func TestUnknownArgumentIsRejected(t *testing.T) {
 	schema := statusSchema(t)
 
-	q, err := graphql.Parse(`{ search(term: "x", ownerId: "u1", tags: [], limitt: 5) { title } }`, nil)
-	require.NoError(t, err)
-	err = graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet)
+	_, err := schema.Prepare(graphql.Request{Query: `{ search(term: "x", ownerId: "u1", tags: [], limitt: 5) { title } }`})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "limitt")
 }
@@ -198,9 +194,7 @@ func TestIntArgumentIsBounded(t *testing.T) {
 	})
 	schema := b.MustBuild()
 
-	q, err := graphql.Parse(`{ small(v: 2147483648) { title } }`, nil)
-	require.NoError(t, err)
-	err = graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet)
+	_, err := schema.Prepare(graphql.Request{Query: `{ small(v: 2147483648) { title } }`})
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "32-bit signed integer")
 }
@@ -341,7 +335,7 @@ func TestBadScalarArgumentsAreReported(t *testing.T) {
 				})
 			},
 			query:  `{ v(v: "half") }`,
-			expect: "expected a number",
+			expect: "Float cannot represent",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -349,10 +343,7 @@ func TestBadScalarArgumentsAreReported(t *testing.T) {
 			tc.build(b)
 			schema := b.MustBuild()
 
-			q, err := graphql.Parse(tc.query, nil)
-			if err == nil {
-				err = graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet)
-			}
+			_, err := schema.Prepare(graphql.Request{Query: tc.query})
 			require.Error(t, err)
 			require.Contains(t, err.Error(), tc.expect)
 		})

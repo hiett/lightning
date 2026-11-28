@@ -50,7 +50,7 @@ func nestPathError(key interface{}, err error) error {
 	}
 }
 
-func ErrorCause(err error) error {
+func errorCause(err error) error {
 	if pe, ok := err.(*pathError); ok {
 		return pe.inner
 	}
@@ -140,7 +140,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 
 		for _, fragment := range selectionSet.Fragments {
 			for _, graphqlTyp := range typ.Types {
-				if !FragmentApplies(fragment.On, graphqlTyp) {
+				if !fragmentApplies(fragment.On, graphqlTyp) {
 					continue
 				}
 				if err := PrepareQuery(ctx, graphqlTyp, fragment.SelectionSet); err != nil {
@@ -228,7 +228,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 			// Otherwise it narrows to whichever implementing types it matches.
 			matched := false
 			for _, object := range typ.PossibleTypes {
-				if !FragmentApplies(fragment.On, object) {
+				if !fragmentApplies(fragment.On, object) {
 					continue
 				}
 				matched = true
@@ -280,7 +280,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 			// the selection set, and preparing it here would report its fields
 			// as unknown. Schema validation rejects a fragment that can never
 			// match anywhere, which is the right place for that error.
-			if !FragmentApplies(fragment.On, typ) {
+			if !fragmentApplies(fragment.On, typ) {
 				continue
 			}
 			if err := PrepareQuery(ctx, typ, fragment.SelectionSet); err != nil {

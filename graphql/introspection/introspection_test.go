@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/hiett/lightning"
+	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/graphql/introspection"
 	"github.com/hiett/lightning/internal/snapshotter"
 	"github.com/hiett/lightning/relay"
@@ -134,7 +135,13 @@ func TestComputeSchemaJSON(t *testing.T) {
 	snap := snapshotter.New(t)
 	defer snap.Verify()
 
-	actualBytes, err := introspection.ComputeSchemaJSON(makeSchema().MustBuild())
+	schema := makeSchema().MustBuild()
+	introspection.Enable(schema)
+	op, err := schema.Prepare(graphql.Request{Query: introspection.Query})
+	require.NoError(t, err)
+	data, err := op.Execute(context.Background())
+	require.NoError(t, err)
+	actualBytes, err := json.MarshalIndent(data, "", "  ")
 	require.NoError(t, err)
 
 	var actual map[string]interface{}

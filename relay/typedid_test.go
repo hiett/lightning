@@ -77,9 +77,8 @@ func TestTypedIDRejectsAnotherTypesID(t *testing.T) {
 // argument is parsed here, before anything executes.
 func prepareErr(t *testing.T, schema *graphql.Schema, query string) error {
 	t.Helper()
-	q, err := graphql.Parse(query, nil)
-	require.NoError(t, err)
-	return graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet)
+	_, err := schema.Prepare(graphql.Request{Query: query})
+	return err
 }
 
 // TestUntypedIDStillAcceptsAnything checks that GID is unchanged: it is what

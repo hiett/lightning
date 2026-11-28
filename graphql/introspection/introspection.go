@@ -2,7 +2,6 @@ package introspection
 
 import (
 	"context"
-	"encoding/json"
 	"sort"
 
 	"github.com/hiett/lightning"
@@ -501,7 +500,7 @@ func (s *introspection) schema() *graphql.Schema {
 	return b.MustBuild()
 }
 
-func BareIntrospectionSchema(schema *graphql.Schema) *graphql.Schema {
+func bareSchema(schema *graphql.Schema) *graphql.Schema {
 	types := make(map[string]graphql.Type)
 	collectTypes(schema.Query, types)
 	collectTypes(schema.Mutation, types)
@@ -515,8 +514,10 @@ func BareIntrospectionSchema(schema *graphql.Schema) *graphql.Schema {
 	return is.schema()
 }
 
-func AddIntrospectionToSchema(schema *graphql.Schema) {
-	isSchema := BareIntrospectionSchema(schema)
+// Enable adds __schema and __type to the schema's query root, which GraphiQL
+// and other schema-aware clients read.
+func Enable(schema *graphql.Schema) {
+	isSchema := bareSchema(schema)
 	query := schema.Query.(*graphql.Object)
 
 	isQuery := isSchema.Query.(*graphql.Object)
@@ -525,45 +526,4 @@ func AddIntrospectionToSchema(schema *graphql.Schema) {
 	}
 
 	schema.Query = isQuery
-}
-
-// ComputeSchemaJSON returns the result of executing a GraphQL introspection
-// query against a built schema.
-func ComputeSchemaJSON(schema *graphql.Schema) ([]byte, error) {
-	AddIntrospectionToSchema(schema)
-	return RunIntrospectionQuery(schema)
-}
-
-// RunIntrospectionQuery returns the result of executing a GraphQL introspection
-// query.
-func RunIntrospectionQuery(schema *graphql.Schema) ([]byte, error) {
-	query, err := graphql.Parse(IntrospectionQuery, map[string]interface{}{})
-	if err != nil {
-		return nil, err
-	}
-
-	if err := graphql.PrepareQuery(context.Background(), schema.Query, query.SelectionSet); err != nil {
-		return nil, err
-	}
-
-	value, err := graphql.Execute(context.Background(), schema.Query, nil, query)
-	if err != nil {
-		return nil, err
-	}
-
-	return json.MarshalIndent(value, "", "  ")
-}
-
-func IntrospectionQueryTypeOrSelection(typeName, selectionName string) bool {
-	if selectionName == "__schema" ||
-		typeName == "__Schema" ||
-		typeName == "__Directive" ||
-		typeName == "__InputValue" ||
-		typeName == "__Type" ||
-		typeName == "__EnumValue" ||
-		typeName == "__Field" {
-		return true
-	}
-
-	return false
 }

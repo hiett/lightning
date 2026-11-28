@@ -18,7 +18,7 @@ func main() {
 	flag.Parse()
 
 	built := schema.Build(schema.NewStore())
-	introspection.AddIntrospectionToSchema(built)
+	introspection.Enable(built)
 
 	anyOrigin := func(*http.Request) bool { return true }
 

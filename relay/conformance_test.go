@@ -10,6 +10,7 @@ import (
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/relay"
 	"github.com/stretchr/testify/require"
+	"github.com/vektah/gqlparser/v2"
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
@@ -47,7 +48,9 @@ func widgetSchema(t *testing.T, widgets ...*Widget) *graphql.Schema {
 func TestConnectionConformance(t *testing.T) {
 	built := widgetSchema(t, &Widget{Key: "1", Name: "one"}, &Widget{Key: "2", Name: "two"})
 
-	astSchema, err := graphql.ASTSchema(built)
+	sdl, err := graphql.PrintSchema(built)
+	require.NoError(t, err)
+	astSchema, err := gqlparser.LoadSchema(&ast.Source{Input: sdl})
 	require.NoError(t, err, "the generated connection must be legal SDL")
 
 	// Generated type names are derived from the node's GraphQL type name.
@@ -104,10 +107,7 @@ func TestConnectionConformance(t *testing.T) {
 // TestConnectionPaginationQueryValidates runs the shape of query
 // relay-compiler generates for usePaginationFragment through the validator.
 func TestConnectionPaginationQueryValidates(t *testing.T) {
-	v, err := graphql.NewValidator(widgetSchema(t))
-	require.NoError(t, err)
-
-	_, err = v.Parse(`
+	_, err := widgetSchema(t).Prepare(graphql.Request{Query: `
 		query WidgetsPaginationQuery($count: Int! = 10, $cursor: String) {
 			widgets(first: $count, after: $cursor) {
 				edges {
@@ -124,16 +124,16 @@ func TestConnectionPaginationQueryValidates(t *testing.T) {
 					startCursor
 				}
 			}
-		}`, nil, "")
+		}`})
 	require.NoError(t, err)
 
 	// And the refetch query for a node inside the connection.
-	_, err = v.Parse(`
+	_, err = widgetSchema(t).Prepare(graphql.Request{Query: `
 		query WidgetRefetchQuery($id: ID!) {
 			node(id: $id) {
 				... on Widget { id name }
 			}
-		}`, nil, "")
+		}`, Variables: map[string]any{"id": "x"}})
 	require.NoError(t, err)
 }
 
@@ -196,7 +196,7 @@ func TestConnectionTypesAreSharedAcrossFields(t *testing.T) {
 	require.Equal(t, 1, strings.Count(sdl, "type WidgetConnection"), "printed schema:\n%s", sdl)
 	require.Equal(t, 1, strings.Count(sdl, "type WidgetEdge"), "printed schema:\n%s", sdl)
 
-	_, err = graphql.ASTSchema(built)
+	_, err = built.Prepare(graphql.Request{Query: "{ __typename }"})
 	require.NoError(t, err)
 }
 

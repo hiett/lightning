@@ -36,11 +36,9 @@ type User struct {
 func run(t *testing.T, schema *graphql.Schema, query string) map[string]any {
 	t.Helper()
 
-	q, err := graphql.Parse(query, nil)
+	op, err := schema.Prepare(graphql.Request{Query: query})
 	require.NoError(t, err)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-
-	result, err := graphql.Execute(context.Background(), schema.Query, nil, q)
+	result, err := op.Execute(context.Background())
 	require.NoError(t, err)
 
 	encoded, err := json.Marshal(result)
@@ -219,11 +217,11 @@ func TestFieldNameSpellings(t *testing.T) {
 func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	t.Helper()
 
-	q, err := graphql.Parse(query, nil)
-	require.NoError(t, err)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-
-	return graphql.Execute(context.Background(), schema.Query, nil, q)
+	op, err := schema.Prepare(graphql.Request{Query: query})
+	if err != nil {
+		return nil, err
+	}
+	return op.Execute(context.Background())
 }
 
 // printSchema renders a built schema as SDL.
@@ -395,9 +393,7 @@ func TestCustomScalar(t *testing.T) {
 	require.Equal(t, "£0.99", got["echo"])
 
 	// A value the decoder refuses is reported to the client, in its own words.
-	q, err := graphql.Parse(`{ echo(cost: "ninety-nine") }`, nil)
-	require.NoError(t, err)
-	err = graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet)
+	_, err := schema.Prepare(graphql.Request{Query: `{ echo(cost: "ninety-nine") }`})
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), `"ninety-nine" is not a whole number of pence`)
 }

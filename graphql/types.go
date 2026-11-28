@@ -142,13 +142,13 @@ func (o *Object) Implements(name string) bool {
 	return ok
 }
 
-// FragmentApplies reports whether a fragment with the given type condition
+// fragmentApplies reports whether a fragment with the given type condition
 // applies to a value of object type o.
 //
 // A fragment with no type condition applies to whatever encloses it; otherwise
 // the condition must name the object itself, an interface it implements, or a
 // union it belongs to.
-func FragmentApplies(on string, o *Object) bool {
+func fragmentApplies(on string, o *Object) bool {
 	if on == "" || o == nil {
 		return true
 	}

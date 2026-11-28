@@ -10,8 +10,8 @@ const (
 	IF      = "if"
 )
 
-// ShouldIncludeNode validates and checks the value of a skip or include directive
-func ShouldIncludeNode(directives []*Directive) (bool, error) {
+// shouldInclude validates and checks the value of a skip or include directive
+func shouldInclude(directives []*Directive) (bool, error) {
 	skipDirective := findDirectiveWithName(directives, SKIP)
 	if skipDirective != nil {
 		b, err := parseIf(skipDirective)

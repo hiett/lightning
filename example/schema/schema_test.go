@@ -102,7 +102,7 @@ func TestSetTaskDoneRefusesAnotherTypesID(t *testing.T) {
 
 func TestIntrospection(t *testing.T) {
 	built := schema.Build(schema.NewStore())
-	introspection.AddIntrospectionToSchema(built)
+	introspection.Enable(built)
 
 	data := query(t, built, `{ __schema { queryType { name } subscriptionType { name } } }`, nil)
 

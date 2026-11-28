@@ -69,11 +69,9 @@ func nodeSchema(t *testing.T) *graphql.Schema {
 func run(t *testing.T, schema *graphql.Schema, query string) map[string]any {
 	t.Helper()
 
-	q, err := graphql.Parse(query, nil)
+	op, err := schema.Prepare(graphql.Request{Query: query})
 	require.NoError(t, err)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-
-	result, err := graphql.Execute(context.Background(), schema.Query, nil, q)
+	result, err := op.Execute(context.Background())
 	require.NoError(t, err)
 
 	encoded, err := json.Marshal(result)
@@ -164,16 +162,11 @@ func TestNodes(t *testing.T) {
 func TestMalformedIDIsAClientError(t *testing.T) {
 	schema := nodeSchema(t)
 
-	q := graphql.MustParse(`{ node(id: "not base64 at all!!") { id } }`, nil)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-
-	_, err := graphql.Execute(context.Background(), schema.Query, nil, q)
+	_, err := runErr(t, schema, `{ node(id: "not base64 at all!!") { id } }`)
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), "malformed global id")
 
-	q = graphql.MustParse(fmt.Sprintf(`{ node(id: %q) { id } }`, globalID(t, "Ghost", "1")), nil)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-	_, err = graphql.Execute(context.Background(), schema.Query, nil, q)
+	_, err = runErr(t, schema, fmt.Sprintf(`{ node(id: %q) { id } }`, globalID(t, "Ghost", "1")))
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), `unknown node type "Ghost"`)
 }
@@ -385,11 +378,11 @@ func TestEmptyConnectionHasNullCursors(t *testing.T) {
 func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	t.Helper()
 
-	q, err := graphql.Parse(query, nil)
-	require.NoError(t, err)
-	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-
-	return graphql.Execute(context.Background(), schema.Query, nil, q)
+	op, err := schema.Prepare(graphql.Request{Query: query})
+	if err != nil {
+		return nil, err
+	}
+	return op.Execute(context.Background())
 }
 
 // TestNodeFetchErrorReachesTheClient checks that a fetcher's error is reported
@@ -429,14 +422,11 @@ func TestNodeSchemaShape(t *testing.T) {
 	require.Contains(t, sdl, "    id: ID!\n  ): Node\n")
 	require.Contains(t, sdl, "    ids: [ID!]!\n  ): [Node]!\n")
 
-	astSchema, err := graphql.ASTSchema(built)
-	require.NoError(t, err)
-	require.Contains(t, astSchema.Types, "Node")
-
 	// The refetch query validates, which is what relay-compiler will be doing.
-	v, err := graphql.NewValidator(built)
-	require.NoError(t, err)
-	_, err = v.Parse(`query Refetch($id: ID!) { node(id: $id) { id ... on Task { title } } }`, nil, "")
+	_, err = built.Prepare(graphql.Request{
+		Query:     `query Refetch($id: ID!) { node(id: $id) { id ... on Task { title } } }`,
+		Variables: map[string]any{"id": "x"},
+	})
 	require.NoError(t, err)
 }
 

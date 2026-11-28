@@ -22,7 +22,7 @@ func Execute(ctx context.Context, root Type, source any, query *Query) (any, err
 	if !ok {
 		return nil, fmt.Errorf("cannot execute against %s, which is not an object", root)
 	}
-	selections, err := Flatten(query.SelectionSet, object)
+	selections, err := flatten(query.SelectionSet, object)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (e *executor) completeAbstract(ctx context.Context, values []any, name stri
 }
 
 func (e *executor) completeObject(ctx context.Context, values []any, typ *Object, selectionSet *SelectionSet, destinations []*outputNode) []*unit {
-	selections, err := Flatten(selectionSet, typ)
+	selections, err := flatten(selectionSet, typ)
 	if err != nil {
 		destinations[0].fail(err)
 		return nil

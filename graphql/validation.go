@@ -29,8 +29,8 @@ func NewValidator(schema *Schema) (*Validator, error) {
 	return &Validator{schema: schema, astSchema: astSchema}, nil
 }
 
-// MustNewValidator is NewValidator, panicking on failure.
-func MustNewValidator(schema *Schema) *Validator {
+// mustNewValidator is NewValidator, panicking on failure.
+func mustNewValidator(schema *Schema) *Validator {
 	v, err := NewValidator(schema)
 	if err != nil {
 		panic(err)

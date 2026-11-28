@@ -535,7 +535,7 @@ func applyVariableDefaults(operation *ast.OperationDefinition, vars map[string]i
 // type condition. It is the right call when the caller has already narrowed the
 // fragments itself.
 func FlattenAll(selectionSet *SelectionSet) ([]*Selection, error) {
-	return Flatten(selectionSet, nil)
+	return flatten(selectionSet, nil)
 }
 
 func MustParse(source string, vars map[string]interface{}) *Query {
@@ -546,7 +546,7 @@ func MustParse(source string, vars map[string]interface{}) *Query {
 	return query
 }
 
-// Flatten takes a SelectionSet and flattens it into an array of selections
+// flatten takes a SelectionSet and flattens it into an array of selections
 // with unique aliases, keeping only the fragments that apply to typ.
 //
 // Passing a nil typ keeps every fragment, which is what callers that have
@@ -561,14 +561,14 @@ func MustParse(source string, vars map[string]interface{}) *Query {
 //	  ... on Organization { groups { widgets { name } } }
 //	}
 //
-// Flatten simplifies the query into an array of selections, merging fields,
+// flatten simplifies the query into an array of selections, merging fields,
 // resulting in something like the new query
 //
 //	groups: { name name id { widgets { name } } }
 //
-// Flatten does _not_ flatten out the inner queries, so the name above does not
+// flatten does _not_ flatten out the inner queries, so the name above does not
 // get flattened out yet.
-func Flatten(selectionSet *SelectionSet, typ *Object) ([]*Selection, error) {
+func flatten(selectionSet *SelectionSet, typ *Object) ([]*Selection, error) {
 	grouped := make(map[string][]*Selection)
 
 	state := make(map[*SelectionSet]visitState)
@@ -583,7 +583,7 @@ func Flatten(selectionSet *SelectionSet, typ *Object) ([]*Selection, error) {
 			// merged. A skipped occurrence contributes nothing — not even its
 			// sub-selections, which would otherwise be merged into a sibling
 			// occurrence of the same field and resolved anyway.
-			ok, err := ShouldIncludeNode(selection.Directives)
+			ok, err := shouldInclude(selection.Directives)
 			if err != nil {
 				return err
 			}
@@ -594,10 +594,10 @@ func Flatten(selectionSet *SelectionSet, typ *Object) ([]*Selection, error) {
 		}
 
 		for _, fragment := range selectionSet.Fragments {
-			if !FragmentApplies(fragment.On, typ) {
+			if !fragmentApplies(fragment.On, typ) {
 				continue
 			}
-			ok, err := ShouldIncludeNode(fragment.Directives)
+			ok, err := shouldInclude(fragment.Directives)
 			if err != nil {
 				return err
 			}

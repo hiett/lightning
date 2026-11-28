@@ -1,7 +1,7 @@
 package introspection
 
-// Copied from https://github.com/graphql/graphiql/blob/master/src/utility/introspectionQueries.js
-const IntrospectionQuery = `
+// Query is the introspection query GraphiQL sends.
+const Query = `
 query IntrospectionQuery {
 	__schema {
 		queryType { name }
