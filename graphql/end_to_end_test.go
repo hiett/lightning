@@ -46,7 +46,7 @@ func TestPathError(t *testing.T) {
 		return pathInner{}, nil
 	})
 	query.Field("safe", func(ctx context.Context, _ *lightning.Root) (bool, error) {
-		return false, graphql.NewSafeError("safe safe")
+		return false, graphql.NewClientError("safe safe")
 	})
 
 	builtSchema := b.MustBuild()
@@ -81,9 +81,6 @@ func TestPathError(t *testing.T) {
 	// client can tell which field failed; the message is recoverable from it.
 	if err == nil || err.Error() != "safe: safe safe" {
 		t.Errorf("bad error: %v", err)
-	}
-	if !graphql.IsSanitized(err) {
-		t.Errorf("safe not safe")
 	}
 	if got := graphql.SanitizeError(err); got != "safe safe" {
 		t.Errorf("sanitized message should survive the path decoration, got %q", got)

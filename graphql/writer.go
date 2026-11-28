@@ -24,7 +24,7 @@ func (n *outputNode) fail(err error) {
 	for node := n; node.parent != nil; node = node.parent {
 		path = append(path, node.segment)
 	}
-	n.e.fail(nestPathErrorMulti(path, err))
+	n.e.fail(withPath(path, err))
 }
 
 func outputToJSON(value any) any {

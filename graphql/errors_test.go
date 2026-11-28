@@ -2,27 +2,22 @@ package graphql_test
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/hiett/lightning/graphql"
-	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-type Wrapper interface {
-	Unwrap() error
+func TestClientErrorsKeepTheirMessage(t *testing.T) {
+	require.Equal(t, "no task 7", graphql.SanitizeError(graphql.NewClientError("no task %d", 7)))
 }
 
-func TestNewSafeError(t *testing.T) {
-	err := graphql.NewSafeError("This is an error.")
-	wrapperError, ok := err.(Wrapper)
-	assert.True(t, ok)
-	assert.Nil(t, wrapperError.Unwrap())
+func TestWrappedClientErrorsKeepTheirMessage(t *testing.T) {
+	err := fmt.Errorf("loading: %w", graphql.NewClientError("no task"))
+	require.Equal(t, "no task", graphql.SanitizeError(err))
 }
 
-func TestWrapAsSafeError(t *testing.T) {
-	sourceErr := errors.New("I am the source error.")
-	err := graphql.WrapAsSafeError(sourceErr, "This is an error.")
-	wrapperError, ok := err.(Wrapper)
-	assert.True(t, ok)
-	assert.Equal(t, sourceErr, wrapperError.Unwrap())
+func TestOtherErrorsAreHidden(t *testing.T) {
+	require.Equal(t, "Internal server error", graphql.SanitizeError(errors.New("pq: connection refused")))
 }

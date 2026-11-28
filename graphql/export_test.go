@@ -31,9 +31,6 @@ var (
 	NewResponse             = newResponse
 	NewRequestErrorResponse = newRequestErrorResponse
 	AsResponseErrors        = asResponseErrors
-	IsSanitized             = isSanitized
-	NewSafeError            = newSafeError
-	WrapAsSafeError         = wrapAsSafeError
 )
 
 func PathErrorInit(inner error, path []any) error {

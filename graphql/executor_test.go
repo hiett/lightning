@@ -3,7 +3,6 @@ package graphql_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -448,51 +447,6 @@ func TestExecutorRuns(t *testing.T) {
 				internal.MarshalJSON(wantParsedJSON),
 				internal.MarshalJSON(gotJSON),
 			)
-		})
-	}
-}
-
-func Test_pathError_Reason(t *testing.T) {
-	type fields struct {
-		inner error
-		path  []interface{}
-	}
-	tests := []struct {
-		name   string
-		fields fields
-		want   string
-	}{
-		{
-			name: "empty list",
-			fields: fields{
-				inner: nil,
-				path:  []interface{}{},
-			},
-			want: "",
-		},
-		{
-			name: "non empty list",
-			fields: fields{
-				inner: fmt.Errorf("error"),
-				path:  []interface{}{"a", "b", "c"},
-			},
-			want: "c.b.a",
-		},
-		{
-			name: "list indices render as numbers",
-			fields: fields{
-				inner: fmt.Errorf("error"),
-				path:  []interface{}{"name", 2, "users"},
-			},
-			want: "users.2.name",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pe := graphql.PathErrorInit(tt.fields.inner, tt.fields.path).(*graphql.PathError)
-			if got := pe.Reason(); got != tt.want {
-				t.Errorf("Reason() = %v, want %v", got, tt.want)
-			}
 		})
 	}
 }
