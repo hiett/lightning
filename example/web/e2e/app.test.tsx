@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { RelayEnvironmentProvider, fetchQuery } from "react-relay";
 import { Environment, RecordSource, Store, graphql } from "relay-runtime";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { createLightningNetwork } from "@hiett/lightning-relay";
 import { TaskList } from "../src/TaskList";
@@ -82,11 +82,6 @@ describe("the example Relay app", () => {
       act(() => root.unmount());
     }
     container?.remove();
-  });
-
-  afterAll(() => {
-    // jsdom keeps the process alive while a socket is open.
-    environment?.getNetwork();
   });
 
   async function mount(node: React.ReactNode) {

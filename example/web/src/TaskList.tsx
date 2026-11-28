@@ -20,10 +20,6 @@ const listFragment = graphql`
   @argumentDefinitions(count: { type: "Int", defaultValue: 3 }, cursor: { type: "String" })
   @refetchable(queryName: "TaskListPaginationQuery") {
     tasks(first: $count, after: $cursor) @connection(key: "TaskList_tasks") {
-      # __id is Relay's own identifier for the connection record. It is a
-      # client-side field — relay-compiler strips it from the query it sends —
-      # and it is what @appendNode needs to know which connection to splice
-      # into.
       __id
       totalCount
       edges {
@@ -39,9 +35,6 @@ const listFragment = graphql`
 
 const addMutation = graphql`
   mutation TaskListAddMutation($title: String!, $ownerId: ID!, $connections: [ID!]!) {
-    # @appendNode splices the new task into the connection without refetching
-    # it. It needs the node's id, and it needs TaskEdge to be a real edge type
-    # in the schema — both of which the generated connection provides.
     addTask(title: $title, ownerId: $ownerId)
       @appendNode(connections: $connections, edgeTypeName: "TaskEdge") {
       id

@@ -1,12 +1,4 @@
-/**
- * A websocket the test drives by hand.
- *
- * Nothing here happens on its own. A socket opens, delivers a frame and dies
- * only when a test says so, which is what makes the parts of the connection
- * that are pure timing -- backoff, the heartbeat, the window between a connect
- * function resolving and its socket being listened to -- something a test can
- * state rather than wait out.
- */
+/** A websocket that opens, delivers frames and closes only when a test says. */
 
 import type { ConnectFunction, WebSocketLike } from "../connection.js";
 import type { ClientEnvelope } from "../protocol.js";
@@ -24,8 +16,6 @@ export class FakeWebSocket implements WebSocketLike {
   /** How many times the client closed this socket. */
   closeCount = 0;
 
-  // Attached by the connection through a structural cast, so they are plain
-  // properties rather than an addEventListener the connection never calls.
   onopen: (() => void) | null = null;
   onclose: (() => void) | null = null;
   onerror: (() => void) | null = null;
@@ -38,12 +28,8 @@ export class FakeWebSocket implements WebSocketLike {
   close(): void {
     this.closeCount++;
     this.readyState = CLOSED;
-    // No close event: a real one arrives later, and by then the connection has
-    // already invalidated this socket's callbacks. Firing it here would only
-    // test the epoch guard, over and over.
   }
 
-  // --- what the test drives --------------------------------------------
 
   /** The socket reaches its open event. */
   openSocket(): void {
