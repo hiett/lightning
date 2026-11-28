@@ -9,7 +9,6 @@ import (
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/stretchr/testify/require"
 )
 
@@ -99,7 +98,7 @@ func TestInt64SerialisesWithoutLoss(t *testing.T) {
 	q := graphql.MustParse(`{ bag { str boolean small tiny wide plain unsig float ident raw } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(t.Context(), built.Query, q.SelectionSet))
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(t.Context(), built.Query, nil, q)
 	require.NoError(t, err)
 

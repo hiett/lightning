@@ -17,7 +17,7 @@ import (
 // one call. A field with ResolveBatch runs once per group on its own goroutine,
 // an Inline field runs where it is, and any other field runs each parent on its
 // own goroutine. Root mutation fields run one at a time.
-func Execute(ctx context.Context, root Type, source any, query *Query) (any, error) {
+func execute(ctx context.Context, root Type, source any, query *query) (any, error) {
 	object, ok := root.(*Object)
 	if !ok {
 		return nil, fmt.Errorf("cannot execute against %s, which is not an object", root)
@@ -86,7 +86,7 @@ type executor struct {
 type unit struct {
 	ctx          context.Context
 	field        *Field
-	selection    *Selection
+	selection    *selection
 	objectName   string
 	sources      []any
 	destinations []*outputNode
@@ -112,7 +112,7 @@ func (e *executor) spawn(units ...*unit) {
 }
 
 func (e *executor) resolve(u *unit) []*unit {
-	args := u.selection.ArgsForType(u.objectName)
+	args := u.selection.argsFor(u.objectName)
 
 	if u.field.ResolveBatch != nil {
 		results, err := safely(func() ([]any, error) { return u.field.ResolveBatch(u.ctx, u.sources, args) })
@@ -149,7 +149,7 @@ func safely[T any](f func() (T, error)) (result T, err error) {
 
 // complete writes resolved values into their destinations and returns the
 // work needed to resolve their selections.
-func (e *executor) complete(ctx context.Context, values []any, typ Type, selections *SelectionSet, destinations []*outputNode) []*unit {
+func (e *executor) complete(ctx context.Context, values []any, typ Type, selections *selectionSet, destinations []*outputNode) []*unit {
 	if len(values) == 0 {
 		return nil
 	}
@@ -197,7 +197,7 @@ func (e *executor) complete(ctx context.Context, values []any, typ Type, selecti
 	}
 }
 
-func (e *executor) completeList(ctx context.Context, values []any, typ *List, selections *SelectionSet, destinations []*outputNode) []*unit {
+func (e *executor) completeList(ctx context.Context, values []any, typ *List, selections *selectionSet, destinations []*outputNode) []*unit {
 	var items []any
 	var itemDestinations []*outputNode
 	for i, value := range values {
@@ -224,7 +224,7 @@ func (e *executor) completeList(ctx context.Context, values []any, typ *List, se
 	return e.complete(ctx, items, typ.Type, selections, itemDestinations)
 }
 
-func (e *executor) completeAbstract(ctx context.Context, values []any, name string, resolveType func(any) (string, any, error), types map[string]*Object, selections *SelectionSet, destinations []*outputNode) []*unit {
+func (e *executor) completeAbstract(ctx context.Context, values []any, name string, resolveType func(any) (string, any, error), types map[string]*Object, selections *selectionSet, destinations []*outputNode) []*unit {
 	if resolveType == nil {
 		destinations[0].fail(fmt.Errorf("%s has no type resolver", name))
 		return nil
@@ -256,7 +256,7 @@ func (e *executor) completeAbstract(ctx context.Context, values []any, name stri
 	return units
 }
 
-func (e *executor) completeObject(ctx context.Context, values []any, typ *Object, selectionSet *SelectionSet, destinations []*outputNode) []*unit {
+func (e *executor) completeObject(ctx context.Context, values []any, typ *Object, selectionSet *selectionSet, destinations []*outputNode) []*unit {
 	selections, err := flatten(selectionSet, typ)
 	if err != nil {
 		destinations[0].fail(err)
@@ -282,7 +282,7 @@ func (e *executor) completeObject(ctx context.Context, values []any, typ *Object
 	}
 
 	var units []*unit
-	add := func(alias string, field *Field, selection *Selection) {
+	add := func(alias string, field *Field, selection *selection) {
 		writers := make([]*outputNode, len(parents))
 		for i, fields := range fieldsByParent {
 			writers[i] = objects[i].child(alias)

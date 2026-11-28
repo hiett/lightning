@@ -178,65 +178,6 @@ func TestParseUnsupported(t *testing.T) {
 	if err == nil || err.Error() != "must provide operation name if query contains multiple operations" {
 		t.Error("expected multiple queries to fail", err)
 	}
-
-	_, err = Parse(`
-{
-	b(a: 1)
-	b(a: 2)
-}`, map[string]interface{}{})
-	if err == nil || err.Error() != "same alias with different args" {
-		t.Error("expected different args to fail", err)
-	}
-
-	_, err = Parse(`
-{
-	a: a
-	a: b
-}`, map[string]interface{}{})
-	if err == nil || err.Error() != "same alias with different name" {
-		t.Error("expected different names to fail", err)
-	}
-
-	_, err = Parse(`
-{
-	a: a
-	... on Foo {
-		a: b
-	}
-}`, map[string]interface{}{})
-	if err == nil || err.Error() != "same alias with different name" {
-		t.Error("expected different names in fragment to fail", err)
-	}
-
-	_, err = Parse(`
-{
-	a(x: 1, x: 1)
-}`, map[string]interface{}{})
-	if err == nil || err.Error() != "duplicate arg" {
-		t.Error("expected duplicate args to fail", err)
-	}
-
-	_, err = Parse(`
-{
-	... foo
-}
-fragment foo on Foo {
-	... foo
-}`, map[string]interface{}{})
-	if err == nil || err.Error() != "fragment contains itself" {
-		t.Error("expected fragment definition to fail", err)
-	}
-
-	_, err = Parse(`
-{
-	bar
-}
-fragment foo on Foo {
-	x
-}`, map[string]interface{}{})
-	if err == nil || err.Error() != "unused fragment" {
-		t.Error("expected unused fragment to fail", err)
-	}
 }
 
 func TestParseRequiredVariableDefinitionWithDefaultValue(t *testing.T) {

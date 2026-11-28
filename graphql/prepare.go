@@ -1,110 +1,12 @@
 package graphql
 
 import (
-	"bytes"
 	"context"
-	"fmt"
-	"strconv"
 )
-
-// pathError decorates an error with the response path of the field that raised
-// it. Segments are field aliases (string) and list indices (int), stored
-// innermost-first because the path is built as the error unwinds.
-type pathError struct {
-	inner error
-	path  []interface{}
-}
-
-// nestPathErrorMulti records that err came from a field several levels down.
-//
-// A client-safe error is decorated like any other. It used to be returned
-// undecorated, on the grounds that its message is for human consumption and
-// prefixing a path would spoil it — but the path now lives in a structured
-// field of the response rather than in the message, and a client-safe error is
-// exactly the kind a client most needs the path of.
-func nestPathErrorMulti(path []interface{}, err error) error {
-	if pe, ok := err.(*pathError); ok {
-		return &pathError{
-			inner: pe.inner,
-			path:  append(pe.path, path...),
-		}
-	}
-
-	return &pathError{
-		inner: err,
-		path:  path,
-	}
-}
-
-func nestPathError(key interface{}, err error) error {
-	if pe, ok := err.(*pathError); ok {
-		return &pathError{
-			inner: pe.inner,
-			path:  append(pe.path, key),
-		}
-	}
-
-	return &pathError{
-		inner: err,
-		path:  []interface{}{key},
-	}
-}
-
-func errorCause(err error) error {
-	if pe, ok := err.(*pathError); ok {
-		return pe.inner
-	}
-	return err
-}
-
-func (pe *pathError) Unwrap() error {
-	return pe.inner
-}
-
-func (pe *pathError) Error() string {
-	var buffer bytes.Buffer
-	writePath(pe, &buffer)
-	buffer.WriteString(": ")
-	buffer.WriteString(pe.inner.Error())
-	return buffer.String()
-}
-
-// responsePath returns the error's path in response order, outermost segment
-// first, as the specification requires an error's "path" to be written.
-func (pe *pathError) responsePath() []interface{} {
-	path := make([]interface{}, 0, len(pe.path))
-	for i := len(pe.path) - 1; i >= 0; i-- {
-		path = append(path, pe.path[i])
-	}
-	return path
-}
-
-func (pe *pathError) Reason() string {
-	var buffer bytes.Buffer
-	writePath(pe, &buffer)
-	return buffer.String()
-}
-
-// Writes path from pe into buffer
-func writePath(pe *pathError, buffer *bytes.Buffer) {
-	for i := len(pe.path) - 1; i >= 0; i-- {
-		if i < len(pe.path)-1 {
-			buffer.WriteString(".")
-		}
-		switch segment := pe.path[i].(type) {
-		case string:
-			buffer.WriteString(segment)
-		case int:
-			buffer.WriteString(strconv.Itoa(segment))
-		default:
-			fmt.Fprint(buffer, segment)
-		}
-	}
-}
 
 // checkTypenameSelection validates a __typename selection, which is legal on
 // every composite type and takes no arguments and no sub-selection.
-func checkTypenameSelection(selection *Selection) error {
+func checkTypenameSelection(selection *selection) error {
 	if !isNilArgs(selection.UnparsedArgs) {
 		return NewClientError(`error parsing args for "__typename": no args expected`)
 	}
@@ -121,7 +23,7 @@ func isNilArgs(args interface{}) bool {
 
 // PrepareQuery checks that the given selectionSet matches the schema typ, and
 // parses the args in selectionSet
-func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) error {
+func prepareQuery(ctx context.Context, typ Type, selectionSet *selectionSet) error {
 	switch typ := typ.(type) {
 	case *Scalar:
 		if selectionSet != nil {
@@ -143,7 +45,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 				if !fragmentApplies(fragment.On, graphqlTyp) {
 					continue
 				}
-				if err := PrepareQuery(ctx, graphqlTyp, fragment.SelectionSet); err != nil {
+				if err := prepareQuery(ctx, graphqlTyp, fragment.SelectionSet); err != nil {
 					return err
 				}
 			}
@@ -196,7 +98,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 				if err != nil {
 					return NewClientError(`error parsing args for "%s": %s`, selection.Name, err)
 				}
-				selection.SetArgsForType(name, parsed)
+				selection.setArgsFor(name, parsed)
 			}
 
 			if !selection.parsed {
@@ -208,9 +110,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 				selection.Args = parsed
 			}
 
-			selection.ParentType = typ.Name
-
-			if err := PrepareQuery(ctx, field.Type, selection.SelectionSet); err != nil {
+			if err := prepareQuery(ctx, field.Type, selection.SelectionSet); err != nil {
 				return err
 			}
 		}
@@ -219,7 +119,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 			// A fragment naming the interface itself, or naming nothing, is
 			// still an interface-level selection.
 			if fragment.On == "" || fragment.On == typ.Name {
-				if err := PrepareQuery(ctx, typ, fragment.SelectionSet); err != nil {
+				if err := prepareQuery(ctx, typ, fragment.SelectionSet); err != nil {
 					return err
 				}
 				continue
@@ -232,7 +132,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 					continue
 				}
 				matched = true
-				if err := PrepareQuery(ctx, object, fragment.SelectionSet); err != nil {
+				if err := prepareQuery(ctx, object, fragment.SelectionSet); err != nil {
 					return err
 				}
 			}
@@ -268,9 +168,7 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 				selection.Args = parsed
 			}
 
-			selection.ParentType = typ.Name
-
-			if err := PrepareQuery(ctx, field.Type, selection.SelectionSet); err != nil {
+			if err := prepareQuery(ctx, field.Type, selection.SelectionSet); err != nil {
 				return err
 			}
 		}
@@ -283,17 +181,17 @@ func PrepareQuery(ctx context.Context, typ Type, selectionSet *SelectionSet) err
 			if !fragmentApplies(fragment.On, typ) {
 				continue
 			}
-			if err := PrepareQuery(ctx, typ, fragment.SelectionSet); err != nil {
+			if err := prepareQuery(ctx, typ, fragment.SelectionSet); err != nil {
 				return err
 			}
 		}
 		return nil
 
 	case *List:
-		return PrepareQuery(ctx, typ.Type, selectionSet)
+		return prepareQuery(ctx, typ.Type, selectionSet)
 
 	case *NonNull:
-		return PrepareQuery(ctx, typ.Type, selectionSet)
+		return prepareQuery(ctx, typ.Type, selectionSet)
 
 	default:
 		panic("unknown type kind")

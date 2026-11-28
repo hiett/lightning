@@ -8,7 +8,6 @@ import (
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/stretchr/testify/require"
 	"github.com/vektah/gqlparser/v2/ast"
 )
@@ -80,7 +79,7 @@ func runInterfaceQuery(t *testing.T, built *graphql.Schema, query string) interf
 	q := graphql.MustParse(query, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet))
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(context.Background(), built.Query, nil, q)
 	require.NoError(t, err)
 	return internal.AsJSON(result)

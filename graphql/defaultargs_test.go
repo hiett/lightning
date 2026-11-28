@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/hiett/lightning"
-	"github.com/hiett/lightning/internal/testgraphql"
+	"github.com/hiett/lightning/graphql"
 )
 
 // defaultInner is what the query returns.
@@ -36,7 +36,7 @@ func TestDefaultArgs(t *testing.T) {
 
 	builtSchema := b.MustBuild()
 
-	snap := testgraphql.NewSnapshotter(t, builtSchema)
+	snap := graphql.NewSnapshotter(t, builtSchema)
 	defer snap.Verify()
 
 	snap.SnapshotQuery("happy path all provided", `{
@@ -56,7 +56,7 @@ func TestDefaultArgs(t *testing.T) {
 			optionalValue
 			requiredValue
 		}
-	}`, testgraphql.RecordError)
+	}`, graphql.RecordError)
 
 	snap.SnapshotQuery("missing optional parameter does not error", `{
 		inner(

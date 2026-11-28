@@ -8,7 +8,6 @@ import (
 
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,7 +40,7 @@ func TestErrorPath(t *testing.T) {
 	q := graphql.MustParse(`query Named { rows { loud: shout } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet))
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	_, err := e.Execute(context.Background(), built.Query, nil, q)
 	require.Error(t, err)
 

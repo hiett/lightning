@@ -3,6 +3,8 @@ package graphql
 import (
 	"context"
 	"sync"
+
+	"github.com/vektah/gqlparser/v2/ast"
 )
 
 // Request is a GraphQL request as a client sends it.
@@ -18,7 +20,7 @@ type Operation struct {
 	Kind string
 
 	root  Type
-	query *Query
+	query *query
 }
 
 // Schema is an executable GraphQL schema.
@@ -27,19 +29,14 @@ type Schema struct {
 	Mutation     Type
 	Subscription Type
 
-	once      sync.Once
-	validator *Validator
-	err       error
+	once sync.Once
+	ast  *ast.Schema
+	err  error
 }
 
 // Prepare parses and validates a request.
 func (s *Schema) Prepare(req Request) (*Operation, error) {
-	s.once.Do(func() { s.validator, s.err = NewValidator(s) })
-	if s.err != nil {
-		return nil, s.err
-	}
-
-	query, err := s.validator.Parse(req.Query, req.Variables, req.OperationName)
+	query, err := s.parse(req.Query, req.Variables, req.OperationName)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +50,7 @@ func (s *Schema) Prepare(req Request) (*Operation, error) {
 	default:
 		op.root = s.Query
 	}
-	if err := PrepareQuery(context.Background(), op.root, query.SelectionSet); err != nil {
+	if err := prepareQuery(context.Background(), op.root, query.SelectionSet); err != nil {
 		return nil, err
 	}
 	return op, nil
@@ -61,5 +58,5 @@ func (s *Schema) Prepare(req Request) (*Operation, error) {
 
 // Execute runs the operation, returning its data.
 func (op *Operation) Execute(ctx context.Context) (any, error) {
-	return Execute(ctx, op.root, nil, op.query)
+	return execute(ctx, op.root, nil, op.query)
 }

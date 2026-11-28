@@ -11,7 +11,7 @@ import (
 func Handler(schema *Schema) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
-			writeJSON(w, http.StatusMethodNotAllowed, NewRequestErrorResponse(NewClientError("request must be a POST")))
+			writeJSON(w, http.StatusMethodNotAllowed, newRequestErrorResponse(NewClientError("request must be a POST")))
 			return
 		}
 
@@ -23,7 +23,7 @@ func Handler(schema *Schema) http.Handler {
 			if err == io.EOF {
 				err = errors.New("request must include a query")
 			}
-			writeJSON(w, http.StatusBadRequest, NewRequestErrorResponse(NewClientError("%s", err)))
+			writeJSON(w, http.StatusBadRequest, newRequestErrorResponse(NewClientError("%s", err)))
 			return
 		}
 
@@ -32,16 +32,16 @@ func Handler(schema *Schema) http.Handler {
 			err = NewClientError("subscriptions are served over a websocket, not HTTP")
 		}
 		if err != nil {
-			writeJSON(w, http.StatusOK, NewRequestErrorResponse(err))
+			writeJSON(w, http.StatusOK, newRequestErrorResponse(err))
 			return
 		}
 
 		data, err := op.Execute(r.Context())
-		writeJSON(w, http.StatusOK, NewResponse(data, err))
+		writeJSON(w, http.StatusOK, newResponse(data, err))
 	})
 }
 
-func writeJSON(w http.ResponseWriter, status int, response *Response) {
+func writeJSON(w http.ResponseWriter, status int, response *response) {
 	body, err := json.Marshal(response)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

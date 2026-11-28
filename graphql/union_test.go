@@ -7,7 +7,6 @@ import (
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/kylelemons/godebug/pretty"
 	"github.com/stretchr/testify/require"
 )
@@ -82,7 +81,7 @@ func TestUnionType(t *testing.T) {
 
 	require.NoError(t, graphql.PrepareQuery(ctx, builtSchema.Query, q.SelectionSet))
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(ctx, builtSchema.Query, nil, q)
 	require.NoError(t, err)
 
@@ -175,7 +174,7 @@ func TestUnionList(t *testing.T) {
 	q := graphql.MustParse(`{ list { ... on UnionPart1 { otherThing } ... on UnionPart2 { thing } } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(ctx, builtSchema.Query, q.SelectionSet))
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(ctx, builtSchema.Query, nil, q)
 	require.NoError(t, err)
 
@@ -198,7 +197,7 @@ func TestUnionStruct(t *testing.T) {
 	q := graphql.MustParse(`{ wrapper { x {... on UnionPart1 { otherThing } ... on UnionPart2 { thing } } } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(ctx, builtSchema.Query, q.SelectionSet))
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(ctx, builtSchema.Query, nil, q)
 	require.NoError(t, err)
 

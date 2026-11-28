@@ -8,7 +8,6 @@ import (
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -47,7 +46,7 @@ func buildSchema() *graphql.Schema {
 
 func TestSkipDirectives(t *testing.T) {
 	builtSchema := buildSchema()
-	snap := testgraphql.NewSnapshotter(t, builtSchema)
+	snap := graphql.NewSnapshotter(t, builtSchema)
 	defer snap.Verify()
 
 	snap.SnapshotQuery("Directive skip top level selection", `{
@@ -75,7 +74,7 @@ func TestSkipDirectives(t *testing.T) {
 
 func TestIncludeDirectives(t *testing.T) {
 	builtSchema := buildSchema()
-	snap := testgraphql.NewSnapshotter(t, builtSchema)
+	snap := graphql.NewSnapshotter(t, builtSchema)
 	defer snap.Verify()
 
 	snap.SnapshotQuery("Directive include top level selection", `{
@@ -103,7 +102,7 @@ func TestIncludeDirectives(t *testing.T) {
 
 func TestDirectivesWithFragments(t *testing.T) {
 	builtSchema := buildSchema()
-	snap := testgraphql.NewSnapshotter(t, builtSchema)
+	snap := graphql.NewSnapshotter(t, builtSchema)
 	defer snap.Verify()
 
 	snap.SnapshotQuery("Directive with fragment on top level, skip true", `query x {
@@ -176,7 +175,7 @@ func TestDirectivesWithVariables(t *testing.T) {
 	if err := graphql.PrepareQuery(context.Background(), builtSchema.Query, q.SelectionSet); err != nil {
 		t.Error(err)
 	}
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 
 	val, err := e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.Nil(t, err)
@@ -212,7 +211,7 @@ func TestDirectivesWithVariables(t *testing.T) {
 
 func TestDirectivesWithErrors(t *testing.T) {
 	builtSchema := buildSchema()
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 
 	q := graphql.MustParse(`
 		{
@@ -226,7 +225,7 @@ func TestDirectivesWithErrors(t *testing.T) {
 	`, map[string]interface{}{"something": false})
 	_, err := e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.NotNil(t, err)
-	assert.Equal(t, err.Error(), "required argument in directive not provided: if")
+	assert.Contains(t, err.Error(), "@skip needs a boolean if argument")
 
 	q = graphql.MustParse(`
 	{
@@ -240,7 +239,7 @@ func TestDirectivesWithErrors(t *testing.T) {
 `, map[string]interface{}{"something": "wrong type"})
 	_, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.NotNil(t, err)
-	assert.Equal(t, err.Error(), "expected type boolean, found type string in \"if\" argument")
+	assert.Contains(t, err.Error(), "@skip needs a boolean if argument")
 
 }
 

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/hiett/lightning"
-	"github.com/hiett/lightning/internal/testgraphql"
+	"github.com/hiett/lightning/graphql"
 )
 
 func TestTextMarshaling(t *testing.T) {
@@ -46,7 +46,7 @@ func TestTextMarshaling(t *testing.T) {
 
 	builtSchema := b.MustBuild()
 
-	snap := testgraphql.NewSnapshotter(t, builtSchema)
+	snap := graphql.NewSnapshotter(t, builtSchema)
 	defer snap.Verify()
 
 	snap.SnapshotQuery("happy path all inputs and outputs", `{
@@ -73,7 +73,7 @@ func TestTextMarshaling(t *testing.T) {
 		) { 
 			ptrUuid
 		}
-	}`, testgraphql.RecordError)
+	}`, graphql.RecordError)
 
 	snap.SnapshotQuery("invalid uuid input", `{
 		inner(
@@ -83,7 +83,7 @@ func TestTextMarshaling(t *testing.T) {
 		) { 
 			uuid
 		}
-	}`, testgraphql.RecordError)
+	}`, graphql.RecordError)
 
 	snap.SnapshotQuery("invalid uuid slice input", `{
 		inner(
@@ -93,7 +93,7 @@ func TestTextMarshaling(t *testing.T) {
 		) { 
 			uuidSlice
 		}
-	}`, testgraphql.RecordError)
+	}`, graphql.RecordError)
 
 	snap.SnapshotQuery("invalid uuid func response", `{
 		inner(
@@ -103,7 +103,7 @@ func TestTextMarshaling(t *testing.T) {
 		) { 
 			invalidUuidFunc
 		}
-	}`, testgraphql.RecordError)
+	}`, graphql.RecordError)
 
 }
 

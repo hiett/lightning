@@ -8,26 +8,26 @@ import (
 // This file defines the wire shape of a GraphQL response, following
 // https://spec.graphql.org/October2021/#sec-Response.
 
-// ErrorLocation is a position in the query document an error refers to.
-type ErrorLocation struct {
+// errorLocation is a position in the query document an error refers to.
+type errorLocation struct {
 	Line   int `json:"line"`
 	Column int `json:"column"`
 }
 
-// ResponseError is a single entry in a response's "errors" list.
+// responseError is a single entry in a response's "errors" list.
 //
 // Message is required. Path is the response path to the field that raised the
 // error, made up of field names (string) and list indices (int); Relay's
 // partial-data handling reads it to decide which part of the store an error
 // applies to.
-type ResponseError struct {
+type responseError struct {
 	Message    string                 `json:"message"`
-	Locations  []ErrorLocation        `json:"locations,omitempty"`
+	Locations  []errorLocation        `json:"locations,omitempty"`
 	Path       []interface{}          `json:"path,omitempty"`
 	Extensions map[string]interface{} `json:"extensions,omitempty"`
 }
 
-func (e *ResponseError) Error() string {
+func (e *responseError) Error() string {
 	if len(e.Path) == 0 {
 		return e.Message
 	}
@@ -39,26 +39,26 @@ func (e *ResponseError) Error() string {
 // HasData distinguishes the two cases the specification keeps apart: a request
 // error, where execution never began and "data" must be absent entirely, and a
 // field error, where execution ran and "data" is present even if it is null.
-type Response struct {
+type response struct {
 	Data       interface{}
 	HasData    bool
-	Errors     []*ResponseError
+	Errors     []*responseError
 	Extensions map[string]interface{}
 }
 
 // NewResponse builds the response for a completed execution.
-func NewResponse(data interface{}, err error) *Response {
-	return &Response{Data: data, HasData: true, Errors: AsResponseErrors(err)}
+func newResponse(data interface{}, err error) *response {
+	return &response{Data: data, HasData: true, Errors: asResponseErrors(err)}
 }
 
 // NewRequestErrorResponse builds the response for a request that failed before
 // execution began.
-func NewRequestErrorResponse(err error) *Response {
-	return &Response{Errors: AsResponseErrors(err)}
+func newRequestErrorResponse(err error) *response {
+	return &response{Errors: asResponseErrors(err)}
 }
 
 // MarshalJSON writes the response with "data" present only when execution ran.
-func (r *Response) MarshalJSON() ([]byte, error) {
+func (r *response) MarshalJSON() ([]byte, error) {
 	out := map[string]interface{}{}
 	if r.HasData {
 		out["data"] = r.Data
@@ -72,14 +72,14 @@ func (r *Response) MarshalJSON() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// MultiError carries more than one ResponseError as a single Go error. Query
+// multiError carries more than one responseError as a single Go error. Query
 // validation produces one, because a document can be wrong in several ways at
 // once.
-type MultiError struct {
-	Errors []*ResponseError
+type multiError struct {
+	Errors []*responseError
 }
 
-func (e *MultiError) Error() string {
+func (e *multiError) Error() string {
 	messages := make([]string, 0, len(e.Errors))
 	for _, err := range e.Errors {
 		messages = append(messages, err.Error())
@@ -87,9 +87,9 @@ func (e *MultiError) Error() string {
 	return strings.Join(messages, "; ")
 }
 
-// SanitizedError implements SanitizedError: every ResponseError in a MultiError
+// sanitizedError implements sanitizedError: every responseError in a multiError
 // is already client-facing.
-func (e *MultiError) SanitizedError() string {
+func (e *multiError) sanitizedError() string {
 	return e.Error()
 }
 
@@ -98,23 +98,23 @@ func (e *MultiError) SanitizedError() string {
 //
 // Errors that are not explicitly client-safe are replaced by a generic message,
 // exactly as SanitizeError does, so that internal detail cannot leak.
-func AsResponseErrors(err error) []*ResponseError {
+func asResponseErrors(err error) []*responseError {
 	if err == nil {
 		return nil
 	}
 
-	if multi, ok := err.(*MultiError); ok {
+	if multi, ok := err.(*multiError); ok {
 		return multi.Errors
 	}
 
 	if pe, ok := err.(*pathError); ok {
-		return []*ResponseError{{
+		return []*responseError{{
 			Message: SanitizeError(pe.inner),
 			Path:    pe.responsePath(),
 		}}
 	}
 
-	return []*ResponseError{{Message: SanitizeError(err)}}
+	return []*responseError{{Message: SanitizeError(err)}}
 }
 
 // formatPath renders a response path the way error messages have always

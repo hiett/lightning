@@ -9,7 +9,6 @@ import (
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -61,7 +60,7 @@ func TestPathError(t *testing.T) {
 		t.Error(err)
 	}
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	_, err := e.Execute(context.Background(), builtSchema.Query, nil, q)
 	if err == nil || err.Error() != "inner.inners.0.expensive.expensives.0.err: no good, bad" {
 		t.Errorf("bad error: %v", err)
@@ -76,7 +75,7 @@ func TestPathError(t *testing.T) {
 		t.Error(err)
 	}
 
-	e = testgraphql.NewExecutorWrapper(t)
+	e = graphql.NewExecutorWrapper(t)
 	_, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
 	// A client-safe error is decorated with its path like any other, so that a
 	// client can tell which field failed; the message is recoverable from it.
@@ -135,7 +134,7 @@ func TestEnum(t *testing.T) {
 		t.Error(err)
 	}
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	val, err := e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.Nil(t, err)
 	assert.Equal(t, map[string]interface{}{
@@ -151,7 +150,7 @@ func TestEnum(t *testing.T) {
 		t.Error(err)
 	}
 
-	e = testgraphql.NewExecutorWrapper(t)
+	e = graphql.NewExecutorWrapper(t)
 	val, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.Nil(t, err)
 	assert.Equal(t, map[string]interface{}{
@@ -176,7 +175,7 @@ func TestEnum(t *testing.T) {
 		t.Error(err)
 	}
 
-	e = testgraphql.NewExecutorWrapper(t)
+	e = graphql.NewExecutorWrapper(t)
 	val, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.Nil(t, err)
 	assert.Equal(t, map[string]interface{}{
@@ -192,7 +191,7 @@ func TestEnum(t *testing.T) {
 		t.Error(err)
 	}
 
-	e = testgraphql.NewExecutorWrapper(t)
+	e = graphql.NewExecutorWrapper(t)
 	val, err = e.Execute(context.Background(), builtSchema.Query, nil, q)
 	assert.Nil(t, err)
 	// A pointer to an enum resolves to the enum's name, as the value form does.
@@ -218,7 +217,7 @@ func verifyArgumentOption(t *testing.T, query graphql.Type, queryString string, 
 		t.Error(err)
 	}
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(context.Background(), query, nil, q)
 	if err != nil {
 		t.Error(err)

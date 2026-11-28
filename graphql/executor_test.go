@@ -11,7 +11,6 @@ import (
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -127,7 +126,7 @@ func TestBasic(t *testing.T) {
 	if err := graphql.PrepareQuery(context.Background(), query, q.SelectionSet); err != nil {
 		t.Error(err)
 	}
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(context.Background(), query, nil, q)
 	if err != nil {
 		t.Error(err)
@@ -181,7 +180,7 @@ func TestRepeatedFragment(t *testing.T) {
 	if err := graphql.PrepareQuery(context.Background(), query, q.SelectionSet); err != nil {
 		t.Error(err)
 	}
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	_, err := e.Execute(context.Background(), query, nil, q)
 	if err != nil {
 		t.Error(err)
@@ -204,12 +203,10 @@ func TestFlatten(t *testing.T) {
 				Args: &Args{
 					Value: 2,
 				},
-				ParentType: "Query",
 				SelectionSet: &graphql.SelectionSet{
 					Selections: []*graphql.Selection{{
 						Name:         "foo",
 						UnparsedArgs: map[string]interface{}{},
-						ParentType:   "A",
 					}},
 				},
 			},
@@ -219,12 +216,10 @@ func TestFlatten(t *testing.T) {
 				Args: &Args{
 					Value: 2,
 				},
-				ParentType: "Query",
 				SelectionSet: &graphql.SelectionSet{
 					Selections: []*graphql.Selection{{
 						Name:         "foo",
 						UnparsedArgs: map[string]interface{}{},
-						ParentType:   "A",
 					}},
 				},
 			},
@@ -240,18 +235,15 @@ func TestFlatten(t *testing.T) {
 				Args: &Args{
 					Value: 2,
 				},
-				ParentType: "Query",
 				SelectionSet: &graphql.SelectionSet{
 					// Flatten needs to be run on every level. On a subsequent run,
 					// these foo's would also get flattened.
 					Selections: []*graphql.Selection{{
 						Name:         "foo",
 						UnparsedArgs: map[string]interface{}{},
-						ParentType:   "A",
 					}, {
 						Name:         "foo",
 						UnparsedArgs: map[string]interface{}{},
-						ParentType:   "A",
 					}},
 				},
 			},
@@ -322,7 +314,7 @@ func TestError(t *testing.T) {
 		t.Error(err)
 	}
 
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	_, err := e.Execute(context.Background(), query, nil, q)
 	// The path starts at the root field. An operation name is not part of a
 	// response path.
@@ -346,7 +338,7 @@ func TestPanic(t *testing.T) {
 		t.Error(err)
 	}
 
-	e := testgraphql.NewExecutorWrapperWithoutExactErrorMatch(t)
+	e := graphql.NewExecutorWrapperWithoutExactErrorMatch(t)
 	_, err := e.Execute(context.Background(), query, nil, q)
 	if err == nil || !strings.Contains(err.Error(), "test panic") {
 		t.Error("expected test panic")
@@ -371,14 +363,11 @@ func TestSelectionType(t *testing.T) {
 		t.Error(err)
 	}
 
-	e := testgraphql.NewExecutorWrapperWithoutExactErrorMatch(t)
+	e := graphql.NewExecutorWrapperWithoutExactErrorMatch(t)
 	_, err := e.Execute(context.Background(), query, nil, q)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]interface{}{"arg": float64(1)}, q.SelectionSet.Selections[0].SelectionSet.Selections[0].UnparsedArgs)
-	assert.Equal(t, "A", q.SelectionSet.Selections[0].SelectionSet.Selections[0].ParentType)
 }
-
-// TODO: Verify caching and concurrency
 
 // executorObject is the element of the list the failure cases walk.
 type executorObject struct {
@@ -437,7 +426,7 @@ func TestExecutorRuns(t *testing.T) {
 				t.Error(err)
 			}
 
-			e := testgraphql.NewExecutorWrapper(t)
+			e := graphql.NewExecutorWrapper(t)
 
 			ctx := context.Background()
 			res, err := e.Execute(ctx, schema.Query, nil, q)

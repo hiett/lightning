@@ -60,7 +60,7 @@ func PrintSchema(schema *Schema) (string, error) {
 // Loading is itself a check on the schema: a runtime schema that cannot produce
 // a legal SDL document is reported here rather than failing lazily during
 // execution.
-func ASTSchema(schema *Schema) (*ast.Schema, error) {
+func buildASTSchema(schema *Schema) (*ast.Schema, error) {
 	sdl, err := PrintSchema(schema)
 	if err != nil {
 		return nil, err

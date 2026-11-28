@@ -10,7 +10,6 @@ import (
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/graphql/introspection"
 	"github.com/hiett/lightning/internal"
-	"github.com/hiett/lightning/internal/testgraphql"
 	"github.com/hiett/lightning/live"
 	"github.com/hiett/lightning/relay"
 	"github.com/stretchr/testify/require"
@@ -98,7 +97,7 @@ func runNodeQuery(t *testing.T, built *graphql.Schema, query string) (interface{
 	if err := graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet); err != nil {
 		return nil, err
 	}
-	e := testgraphql.NewExecutorWrapper(t)
+	e := graphql.NewExecutorWrapper(t)
 	result, err := e.Execute(context.Background(), built.Query, nil, q)
 	if err != nil {
 		return nil, err
