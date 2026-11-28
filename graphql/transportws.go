@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/hiett/lightning/batch"
 	"github.com/hiett/lightning/reactive"
 )
 
@@ -426,7 +425,6 @@ func (c *transportWSConn) runStream(ctx context.Context, id string, stream *tran
 
 // execute runs the operation once and returns the result.
 func (c *transportWSConn) execute(ctx context.Context, id string, query *Query, root Type, payload subscribePayload, initial bool) (interface{}, error) {
-	ctx = batch.WithBatching(ctx)
 
 	middlewares := append([]MiddlewareFunc(nil), c.handler.middlewares...)
 	middlewares = append(middlewares, func(input *ComputationInput, next MiddlewareNextFunc) *ComputationOutput {

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/hiett/lightning/batch"
 	"github.com/hiett/lightning/reactive"
 )
 
@@ -103,8 +102,6 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	wg.Add(1)
 	runner := reactive.NewRerunner(r.Context(), func(ctx context.Context) (interface{}, error) {
 		defer wg.Done()
-
-		ctx = batch.WithBatching(ctx)
 
 		var middlewares []MiddlewareFunc
 		middlewares = append(middlewares, h.middlewares...)

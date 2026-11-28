@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/hiett/lightning"
-	"github.com/hiett/lightning/concurrencylimiter"
 	"github.com/hiett/lightning/graphql"
 	"github.com/hiett/lightning/internal"
 	"github.com/hiett/lightning/internal/testgraphql"
@@ -447,7 +446,6 @@ func TestConcurrencyLimiterDeadlock(t *testing.T) {
 	rerunner := reactive.NewRerunner(context.Background(), func(ctx context.Context) (interface{}, error) {
 		defer wg.Done()
 		e := testgraphql.NewExecutorWrapper(t)
-		ctx = concurrencylimiter.With(ctx, 100)
 
 		_, err := e.Execute(ctx, builtSchema.Query, nil, q)
 		if err != nil {

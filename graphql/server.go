@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/hiett/lightning/batch"
 	"github.com/hiett/lightning/diff"
 	"github.com/hiett/lightning/reactive"
 )
@@ -194,7 +193,6 @@ func (c *conn) handleSubscribe(in *inEnvelope) error {
 	c.subscriptionLogger.Subscribe(c.ctx, id, tags)
 	c.subscriptions[id] = reactive.NewRerunner(c.ctx, func(ctx context.Context) (interface{}, error) {
 		ctx = c.makeCtx(ctx)
-		ctx = batch.WithBatching(ctx)
 		// This protocol pushes a diff of each result against the last, so it
 		// needs the __key fields that line list elements up.
 		ctx = WithKeys(ctx)
@@ -331,7 +329,6 @@ func (c *conn) handleMutate(in *inEnvelope) error {
 		defer c.mutateMu.Unlock()
 
 		ctx = c.makeCtx(ctx)
-		ctx = batch.WithBatching(ctx)
 
 		start := time.Now()
 		c.logger.StartExecution(ctx, tags, true)
