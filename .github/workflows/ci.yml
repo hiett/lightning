@@ -17,8 +17,6 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          # The module needs Go 1.27 for generic methods, so CI reads the
-          # version from go.mod rather than tracking whatever is current.
           go-version-file: go.mod
           cache: true
 
@@ -82,8 +80,6 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          # The module needs Go 1.27 for generic methods, so CI reads the
-          # version from go.mod rather than tracking whatever is current.
           go-version-file: go.mod
           cache: true
 
@@ -93,9 +89,6 @@ jobs:
           cache: npm
           cache-dependency-path: example/web/package-lock.json
 
-      # The schema file a client compiles against is generated from the Go
-      # schema. Regenerating it here is what catches a schema change that was
-      # never exported.
       - name: export schema.graphql
         working-directory: example
         run: go run ./cmd/schema -out schema.graphql
