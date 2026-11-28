@@ -180,7 +180,13 @@ func (e *Executor) Execute(ctx context.Context, typ Type, source interface{}, qu
 		)
 	}
 
-	e.scheduler.Run(executeWorkUnit, initialSelectionWorkUnits...)
+	if query.Kind == "mutation" {
+		for _, unit := range initialSelectionWorkUnits {
+			e.scheduler.Run(executeWorkUnit, unit)
+		}
+	} else {
+		e.scheduler.Run(executeWorkUnit, initialSelectionWorkUnits...)
+	}
 
 	if topLevelRespWriter.errRecorder.err != nil {
 		return nil, topLevelRespWriter.errRecorder.err
