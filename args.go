@@ -10,32 +10,15 @@ import (
 	"github.com/hiett/lightning/graphql"
 )
 
-// This file turns an argument struct into GraphQL arguments.
-//
-// The struct is the declaration. Its fields are the arguments, their Go types
-// decide whether each is required, and their tags carry the names, descriptions
-// and defaults — so everything an argument has to say about itself is written
-// where the argument is:
-//
-//	type AddTaskArgs struct {
-//	    Title   string        `description:"What needs doing."`
-//	    OwnerID lightning.ID  `graphql:"ownerId" description:"Who it belongs to."`
-//	    Limit   *int32        `description:"How many to return." default:"20"`
-//	}
-
-// argField is one parsed argument.
 type argField struct {
 	name        string
 	index       int
-	goType      reflect.Type
 	optional    bool
 	defaultText string
 	hasDefault  bool
 	parse       func(value any, dest reflect.Value) error
 }
 
-// buildArguments derives a field's arguments from the Go struct its resolver
-// takes.
 func (b *Builder) buildArguments(goType reflect.Type, at string) (map[string]graphql.Type, func(any) (any, error), map[string]string, error) {
 	if goType.Kind() == reflect.Ptr {
 		return nil, nil, nil, fmt.Errorf("%s: the arguments type %s is a pointer; use the struct itself", at, typeName(goType))
@@ -59,9 +42,6 @@ func (b *Builder) buildArguments(goType reflect.Type, at string) (map[string]gra
 			continue
 		}
 
-		// A struct reached through an argument is an input object, and is
-		// declared here rather than by the author: an argument's shape is
-		// already fully described by the Go type it is read into.
 		b.declareInputTypes(field.Type)
 
 		argType, err := b.graphQLType(field.Type, fmt.Sprintf("%s(%s:)", at, docs.name))
@@ -79,8 +59,6 @@ func (b *Builder) buildArguments(goType reflect.Type, at string) (map[string]gra
 
 		optional := field.Type.Kind() == reflect.Ptr
 		if docs.hasDefault {
-			// A default makes an argument optional whatever its Go type: the
-			// value is supplied when the client leaves it out.
 			optional = true
 			argType = unwrapNonNull(argType)
 		}
@@ -96,7 +74,6 @@ func (b *Builder) buildArguments(goType reflect.Type, at string) (map[string]gra
 		fields = append(fields, argField{
 			name:        docs.name,
 			index:       i,
-			goType:      field.Type,
 			optional:    optional,
 			defaultText: docs.defaultText,
 			hasDefault:  docs.hasDefault,
@@ -149,7 +126,6 @@ func (b *Builder) buildArguments(goType reflect.Type, at string) (map[string]gra
 	return args, parse, descriptions, nil
 }
 
-// applyDefault fills an absent argument from its `default:"..."` tag.
 func applyDefault(dest reflect.Value, field argField) error {
 	target := dest
 	if dest.Kind() == reflect.Ptr {
@@ -191,12 +167,6 @@ func applyDefault(dest reflect.Value, field argField) error {
 	return nil
 }
 
-// checkInputType reports an argument whose Go type resolves to something a
-// client cannot send.
-//
-// An output object reached through an argument is the case worth naming: the Go
-// type is already declared as an object, so it cannot also be an input, and a
-// schema that used it would be illegal in a way only a client would discover.
 func checkInputType(argType graphql.Type, at, goType string) error {
 	switch typ := argType.(type) {
 	case *graphql.NonNull:
@@ -213,12 +183,6 @@ func checkInputType(argType graphql.Type, at, goType string) error {
 	return nil
 }
 
-// declareInputTypes declares, as input objects, every struct reachable through
-// an argument's Go type.
-//
-// An argument's shape is completely described by the type it is read into, so
-// requiring the author to declare it as well would be asking for the same
-// information twice.
 func (b *Builder) declareInputTypes(goType reflect.Type) {
 	for goType.Kind() == reflect.Ptr || goType.Kind() == reflect.Slice {
 		if goType == bytesType {
@@ -249,7 +213,6 @@ func (b *Builder) declareInputTypes(goType reflect.Type) {
 	}
 }
 
-// argParser builds the function that reads one JSON value into a Go value.
 func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.Value) error, error) {
 	if goType.Kind() == reflect.Ptr {
 		inner, err := b.argParser(goType.Elem(), at)
@@ -291,7 +254,6 @@ func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.V
 		}, nil
 	}
 
-	// A custom scalar decodes itself.
 	if binding := b.scalarBindingFor(goType); binding != nil {
 		return func(value any, dest reflect.Value) error {
 			out, err := binding.decode(value)
@@ -303,7 +265,6 @@ func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.V
 		}, nil
 	}
 
-	// An enum argument arrives as its GraphQL value name.
 	if decl := b.declFor(goType); decl != nil && decl.kind == kindEnum {
 		return func(value any, dest reflect.Value) error {
 			name, ok := value.(string)
@@ -319,7 +280,6 @@ func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.V
 		}, nil
 	}
 
-	// A nested struct is an input object.
 	if goType.Kind() == reflect.Struct && !isScalarStruct(goType) {
 		b.declareInputTypes(goType)
 		_, parse, _, err := b.buildArguments(goType, at)
@@ -358,8 +318,6 @@ func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.V
 	return nil, fmt.Errorf("%s: cannot read %s from a GraphQL argument", at, typeName(goType))
 }
 
-// isScalarStruct reports whether a struct is one of the scalar-backed types
-// rather than an input object.
 func isScalarStruct(goType reflect.Type) bool {
 	switch goType {
 	case reflect.TypeOf(ID{}), reflect.TypeOf(time.Time{}):

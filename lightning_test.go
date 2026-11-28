@@ -13,8 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Task is a plain data type. Everything the schema knows about it is written
-// here, next to the thing it describes.
 type Task struct {
 	lightning.Meta `graphql:"Task" description:"A unit of work."`
 
@@ -31,8 +29,6 @@ type User struct {
 	Name string `description:"Their display name."`
 }
 
-// run builds a schema, executes a query against it, and returns the result as
-// JSON-comparable data.
 func run(t *testing.T, schema *graphql.Schema, query string) map[string]any {
 	t.Helper()
 
@@ -48,8 +44,6 @@ func run(t *testing.T, schema *graphql.Schema, query string) map[string]any {
 	return out
 }
 
-// TestPlainTypeNeedsNoFieldDeclarations is the headline claim: a struct is
-// already a complete description of itself.
 func TestPlainTypeNeedsNoFieldDeclarations(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b)
@@ -63,8 +57,6 @@ func TestPlainTypeNeedsNoFieldDeclarations(t *testing.T) {
 	sdl, err := graphql.PrintSchema(schema)
 	require.NoError(t, err)
 
-	// The description came from the marker, the field docs from the fields, and
-	// nullability from the Go types.
 	require.Contains(t, sdl, "A unit of work.")
 	require.Contains(t, sdl, "What needs doing.")
 	require.Contains(t, sdl, "title: String!")
@@ -76,8 +68,6 @@ func TestPlainTypeNeedsNoFieldDeclarations(t *testing.T) {
 	require.Equal(t, map[string]any{"task": map[string]any{"title": "Write the schema", "done": true}}, got)
 }
 
-// TestNullabilityFollowsTheGoType covers the rule at every level, including the
-// list case this library used to get wrong.
 func TestNullabilityFollowsTheGoType(t *testing.T) {
 	type Shapes struct {
 		Plain    string    `description:"non-null"`
@@ -107,14 +97,11 @@ func TestNullabilityFollowsTheGoType(t *testing.T) {
 	}
 }
 
-// TestFieldTypeComesFromTheResolver checks that no call site names a type.
 func TestFieldTypeComesFromTheResolver(t *testing.T) {
 	b := lightning.New()
 	user := lightning.Object[User](b)
 	lightning.Object[Task](b)
 
-	// A nullable object, a non-null list of nullable objects, and a scalar —
-	// each declared by nothing but its resolver's signature.
 	user.Field("topTask", func(ctx context.Context, u *User) (*Task, error) {
 		return &Task{Title: "top"}, nil
 	})
@@ -143,8 +130,6 @@ func TestFieldTypeComesFromTheResolver(t *testing.T) {
 	require.Len(t, viewer["tasks"], 2)
 }
 
-// TestUnregisteredTypeIsNamed checks that a forgotten declaration says which
-// type was forgotten.
 func TestUnregisteredTypeIsNamed(t *testing.T) {
 	b := lightning.New()
 	b.Query().Field("task", func(ctx context.Context, _ *lightning.Root) (*Task, error) {
@@ -157,8 +142,6 @@ func TestUnregisteredTypeIsNamed(t *testing.T) {
 	require.Contains(t, err.Error(), "lightning.Object")
 }
 
-// TestFieldNameDerivation checks the acronym rule that replaces the old
-// lower-the-first-letter mangling.
 func TestFieldNameDerivation(t *testing.T) {
 	type Names struct {
 		Title      string
@@ -183,7 +166,6 @@ func TestFieldNameDerivation(t *testing.T) {
 	require.NotContains(t, sdl, "ownerID:", "OwnerID used to become ownerID, which is neither Go's spelling nor GraphQL's")
 }
 
-// TestFieldNameSpellings pins the acronym rule down case by case.
 func TestFieldNameSpellings(t *testing.T) {
 	type Spellings struct {
 		Title      string
@@ -212,8 +194,6 @@ func TestFieldNameSpellings(t *testing.T) {
 	}
 }
 
-// runErr executes a query and returns its error rather than failing the test,
-// for the cases that are about what goes wrong.
 func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	t.Helper()
 
@@ -224,7 +204,6 @@ func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	return op.Execute(context.Background())
 }
 
-// printSchema renders a built schema as SDL.
 func printSchema(t *testing.T, schema *graphql.Schema) string {
 	t.Helper()
 
@@ -233,11 +212,6 @@ func printSchema(t *testing.T, schema *graphql.Schema) string {
 	return sdl
 }
 
-// TestNullableListsResolveToNull covers the shape a pointer to a slice
-// describes: a list that can itself be absent.
-//
-// The executor used to assume every list source was a slice, so a *[]T reached
-// it as a pointer and it panicked trying to take the length of one.
 func TestNullableListsResolveToNull(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b)
@@ -266,11 +240,6 @@ func TestNullableListsResolveToNull(t *testing.T) {
 	require.Nil(t, got["maybeTasks"])
 }
 
-// TestReservedFieldNamesAreRejected keeps a field the executor would shadow
-// from being declared at all.
-//
-// The executor answers __typename itself, so a field declared under that name
-// would never be called.
 func TestReservedFieldNamesAreRejected(t *testing.T) {
 	for _, name := range []string{"__typename"} {
 		t.Run(name, func(t *testing.T) {
@@ -286,15 +255,12 @@ func TestReservedFieldNamesAreRejected(t *testing.T) {
 	}
 }
 
-// Timestamps is embedded in another struct, so its fields are promoted onto it
-// the way Go promotes them.
 type Timestamps struct {
 	CreatedBy string
 	Revision  int32
 }
 
-// Recorded embeds Timestamps after a field of its own, so a promoted field's
-// index inside Timestamps is not its index inside Recorded.
+// Recorded embeds Timestamps after a field of its own, so their indexes differ.
 type Recorded struct {
 	lightning.Meta `graphql:"Recorded"`
 
@@ -303,12 +269,6 @@ type Recorded struct {
 	Note string
 }
 
-// TestEmbeddedFieldsArePromoted checks that an embedded struct's fields appear
-// on the outer type and resolve to the right values.
-//
-// They used to be read by their index inside the embedded struct, applied to
-// the outer struct — so `createdBy`, field 0 of Timestamps, returned whatever
-// happened to be field 0 of Recorded.
 func TestEmbeddedFieldsArePromoted(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Recorded](b)
@@ -335,13 +295,10 @@ func TestEmbeddedFieldsArePromoted(t *testing.T) {
 	}, got["recorded"])
 }
 
-// Money is a Go type with a wire form of its own.
 type Money struct {
 	Pence int64
 }
 
-// Priced holds one, to prove a custom scalar works as a struct field as well
-// as an argument.
 type Priced struct {
 	lightning.Meta `graphql:"Priced"`
 
@@ -353,9 +310,6 @@ type priceArgs struct {
 	Cost Money
 }
 
-// TestCustomScalar covers a Go type registered as a scalar of its own: it
-// travels as the registered name, encodes and decodes through the given
-// functions, and a bad value is reported in the client's terms.
 func TestCustomScalar(t *testing.T) {
 	b := lightning.New()
 	lightning.Scalar[Money](b, "Money",
@@ -392,13 +346,11 @@ func TestCustomScalar(t *testing.T) {
 	require.Equal(t, map[string]any{"cost": "£12.50", "spare": nil}, got["priced"])
 	require.Equal(t, "£0.99", got["echo"])
 
-	// A value the decoder refuses is reported to the client, in its own words.
 	_, err := schema.Prepare(graphql.Request{Query: `{ echo(cost: "ninety-nine") }`})
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), `"ninety-nine" is not a whole number of pence`)
 }
 
-// TestScalarCannotAlsoBeAType keeps a Go type from being two things.
 func TestScalarCannotAlsoBeAType(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Priced](b)
@@ -411,8 +363,6 @@ func TestScalarCannotAlsoBeAType(t *testing.T) {
 	require.ErrorContains(t, err, "is declared as a type and cannot also be a scalar")
 }
 
-// TestHideRemovesStructFields covers the second way to keep a field out of the
-// schema, for a type whose tags are not yours to change.
 func TestHideRemovesStructFields(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b).Hide("Done", "Notes")
@@ -428,8 +378,6 @@ func TestHideRemovesStructFields(t *testing.T) {
 	require.NotContains(t, sdl, "notes:")
 }
 
-// TestHidingAFieldThatIsNotThereIsReported keeps a typo from quietly hiding
-// nothing.
 func TestHidingAFieldThatIsNotThereIsReported(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b).Hide("done")
@@ -439,8 +387,6 @@ func TestHidingAFieldThatIsNotThereIsReported(t *testing.T) {
 	require.ErrorContains(t, err, "Task has no field named done to hide")
 }
 
-// TestTypeDescriptionAndNameReachTheSchema covers the two things a type handle
-// can override about itself, for a struct whose tags are not yours to change.
 func TestTypeDescriptionAndNameReachTheSchema(t *testing.T) {
 	b := lightning.New()
 	task := lightning.Object[Task](b).Name("Chore").Describe("Something to get done.")
@@ -454,9 +400,6 @@ func TestTypeDescriptionAndNameReachTheSchema(t *testing.T) {
 	require.NotContains(t, sdl, "type Task {")
 }
 
-// TestNullableOverridesTheGoType covers the escape hatch in the direction the
-// Go type cannot express: a value that is present in Go but may be absent in
-// the schema.
 func TestNullableOverridesTheGoType(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b).

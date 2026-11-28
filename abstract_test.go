@@ -10,8 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Actor is a GraphQL interface, which is to say an ordinary Go interface.
-// A resolver returns one of these; the concrete Go type decides __typename.
 type Actor interface {
 	DisplayName() string
 }
@@ -33,7 +31,6 @@ type Squad struct {
 func (p *Person) DisplayName() string { return p.Name }
 func (s *Squad) DisplayName() string  { return s.Name }
 
-// actorSchema declares the interface and its two members.
 func actorSchema(t *testing.T) *graphql.Schema {
 	t.Helper()
 
@@ -48,8 +45,6 @@ func actorSchema(t *testing.T) *graphql.Schema {
 	person := lightning.Object[Person](b)
 	squad := lightning.Object[Squad](b)
 
-	// The witness function is the membership check: it only compiles because
-	// *Person and *Squad satisfy Actor.
 	lightning.Implements(actor, person, func(p *Person) Actor { return p })
 	lightning.Implements(actor, squad, func(s *Squad) Actor { return s })
 
@@ -66,8 +61,6 @@ func actorSchema(t *testing.T) *graphql.Schema {
 	return b.MustBuild()
 }
 
-// TestInterfaceIsAGoInterface covers the headline: no marker struct, no one-hot
-// wrapper, the resolver returns the interface value itself.
 func TestInterfaceIsAGoInterface(t *testing.T) {
 	schema := actorSchema(t)
 
@@ -85,7 +78,6 @@ func TestInterfaceIsAGoInterface(t *testing.T) {
 	}}, got)
 }
 
-// TestInterfaceFragments covers both fragment forms over a list.
 func TestInterfaceFragments(t *testing.T) {
 	schema := actorSchema(t)
 
@@ -114,8 +106,6 @@ func TestInterfaceFragments(t *testing.T) {
 	require.NotContains(t, second, "email")
 }
 
-// TestInterfaceMembershipIsExplicit checks that a Go type which happens to
-// satisfy the interface is not enlisted without being registered.
 func TestInterfaceMembershipIsExplicit(t *testing.T) {
 	b := lightning.New()
 
@@ -127,7 +117,7 @@ func TestInterfaceMembershipIsExplicit(t *testing.T) {
 	person := lightning.Object[Person](b)
 	lightning.Implements(actor, person, func(p *Person) Actor { return p })
 
-	// Squad satisfies Actor in Go, but was never registered as a member.
+	// Squad satisfies Actor but is never registered as a member.
 	lightning.Object[Squad](b)
 
 	b.Query().Field("owner", func(ctx context.Context, _ *lightning.Root) (Actor, error) {
@@ -144,33 +134,25 @@ func TestInterfaceMembershipIsExplicit(t *testing.T) {
 	require.NotContains(t, sdl, "type Squad implements Actor",
 		"satisfying a Go interface by accident must not join a GraphQL interface")
 
-	// Returning an unregistered type through the interface is an error rather
-	// than a wrong __typename.
 	_, err = runErr(t, schema, `{ owner { displayName } }`)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "lightning.Implements")
 }
 
-// TestInterfaceFieldIsInherited checks that a field declared on the interface
-// appears on every member without being declared again.
 func TestInterfaceFieldIsInherited(t *testing.T) {
 	sdl, err := graphql.PrintSchema(actorSchema(t))
 	require.NoError(t, err)
 
-	// Neither Person nor Squad declares displayName; both have it.
 	require.Contains(t, sdl, "type Person implements Actor {")
 	require.Contains(t, sdl, "type Squad implements Actor {")
 	require.Equal(t, 3, strings.Count(sdl, "displayName"),
 		"once on the interface and once on each member; printed schema:\n%s", sdl)
 }
 
-// TestInterfaceContractIsChecked covers the build-time check that a member
-// declaring a field of the interface's name gives it a matching type.
 func TestInterfaceContractIsChecked(t *testing.T) {
 	type Badge struct {
 		lightning.Meta `description:"Has a displayName of the wrong type."`
 
-		// The interface declares displayName as String!; here it is an Int.
 		DisplayName int32
 	}
 
@@ -192,7 +174,6 @@ func TestInterfaceContractIsChecked(t *testing.T) {
 	require.Contains(t, err.Error(), "the interface Actor declares it as String!")
 }
 
-// Shape is a union: a Go interface with no methods of its own.
 type Shape interface{ isShape() }
 
 type Circle struct {
@@ -207,7 +188,6 @@ type Rect struct {
 func (*Circle) isShape() {}
 func (*Rect) isShape()   {}
 
-// TestUnion covers the union form.
 func TestUnion(t *testing.T) {
 	b := lightning.New()
 

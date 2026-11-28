@@ -10,9 +10,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// SearchArgs is an argument struct. Everything each argument has to say about
-// itself is written on the argument: its name, its documentation, its default,
-// and whether it is required.
 type SearchArgs struct {
 	lightning.Meta `graphql:"SearchInput" description:"How to narrow a search."`
 
@@ -22,7 +19,6 @@ type SearchArgs struct {
 	OwnerID string   `graphql:"ownerId" description:"Whose tasks to search."`
 }
 
-// Status is an enum backed by a Go type.
 type Status int32
 
 const (
@@ -61,8 +57,6 @@ func statusSchema(t *testing.T) *graphql.Schema {
 	return b.MustBuild()
 }
 
-// TestArgumentsComeFromTheStruct is the headline: the argument type never
-// appears at the call site, and the struct carries the documentation.
 func TestArgumentsComeFromTheStruct(t *testing.T) {
 	schema := statusSchema(t)
 
@@ -87,19 +81,15 @@ func TestArgumentsComeFromTheStruct(t *testing.T) {
 	require.Equal(t, map[string]any{"title": "write", "done": true}, tasks[0])
 }
 
-// TestArgumentDefaultApplies checks that an omitted argument takes its tag's
-// default, and that the default makes it optional.
 func TestArgumentDefaultApplies(t *testing.T) {
 	schema := statusSchema(t)
 
-	// limit is omitted, so it defaults to 20, which is not greater than 10.
+	// limit defaults to 20, which makes done true.
 	got := run(t, schema, `{ search(term: "write", ownerId: "u1", tags: []) { title done } }`)
 	tasks := got["search"].([]any)
 	require.Equal(t, map[string]any{"title": "write", "done": true}, tasks[0])
 }
 
-// TestRequiredArgumentIsRequired checks that a value-typed argument must be
-// supplied.
 func TestRequiredArgumentIsRequired(t *testing.T) {
 	schema := statusSchema(t)
 
@@ -108,8 +98,6 @@ func TestRequiredArgumentIsRequired(t *testing.T) {
 	require.Contains(t, err.Error(), "term")
 }
 
-// TestUnknownArgumentIsRejected checks that a misspelled argument is an error
-// rather than being ignored.
 func TestUnknownArgumentIsRejected(t *testing.T) {
 	schema := statusSchema(t)
 
@@ -118,7 +106,6 @@ func TestUnknownArgumentIsRejected(t *testing.T) {
 	require.Contains(t, err.Error(), "limitt")
 }
 
-// TestEnum covers an enum used as both an output type and an argument.
 func TestEnum(t *testing.T) {
 	schema := statusSchema(t)
 
@@ -133,8 +120,6 @@ func TestEnum(t *testing.T) {
 	require.Equal(t, map[string]any{"byStatus": map[string]any{"title": "matched", "done": true}}, got)
 }
 
-// TestInlineArgsStruct checks that an anonymous struct works for a one-off
-// argument list, which is the shortest thing that can be written.
 func TestInlineArgsStruct(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b)
@@ -150,8 +135,6 @@ func TestInlineArgsStruct(t *testing.T) {
 	require.Equal(t, map[string]any{"echo": map[string]any{"title": "hello"}}, got)
 }
 
-// TestNestedInputObject checks that a struct-valued argument becomes an input
-// object type.
 func TestNestedInputObject(t *testing.T) {
 	type Filter struct {
 		lightning.Meta `graphql:"TaskFilter" description:"Narrows a task list."`
@@ -182,8 +165,6 @@ func TestNestedInputObject(t *testing.T) {
 	require.Equal(t, map[string]any{"title": "write", "done": true}, tasks[0])
 }
 
-// TestIntArgumentIsBounded checks that an argument that does not fit its Go
-// type is refused rather than truncated.
 func TestIntArgumentIsBounded(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b)
@@ -199,16 +180,12 @@ func TestIntArgumentIsBounded(t *testing.T) {
 	require.Contains(t, err.Error(), "32-bit signed integer")
 }
 
-// ArgObject is declared as an output object, which is what makes it unusable as
-// an argument.
 type ArgObject struct {
 	lightning.Meta `graphql:"ArgObject"`
 
 	Name string
 }
 
-// TestAnOutputObjectCannotBeAnArgument catches a schema that would be illegal
-// in a way only a client would discover.
 func TestAnOutputObjectCannotBeAnArgument(t *testing.T) {
 	type LookArgs struct {
 		Thing ArgObject
@@ -224,8 +201,6 @@ func TestAnOutputObjectCannotBeAnArgument(t *testing.T) {
 	require.ErrorContains(t, err, "is declared as an object type, so it cannot also be an argument")
 }
 
-// everyArgs has one argument of every scalar kind, so that each parser is
-// exercised by a real query rather than only by the types it maps to.
 type everyArgs struct {
 	Text    string
 	Flag    bool
@@ -240,9 +215,6 @@ type everyArgs struct {
 	Missing *string
 }
 
-// TestEveryScalarArgumentParses covers the input side of the scalar mapping.
-// The output side is checked elsewhere; this is the half a client can get
-// wrong.
 func TestEveryScalarArgumentParses(t *testing.T) {
 	b := lightning.New()
 	b.Query().FieldArgs("echo", func(ctx context.Context, _ *lightning.Root, args everyArgs) (string, error) {
@@ -266,7 +238,6 @@ func TestEveryScalarArgumentParses(t *testing.T) {
 	require.Contains(t, sdl, "when: Time!")
 	require.Contains(t, sdl, "raw: Bytes!")
 	require.Contains(t, sdl, "words: [String!]!")
-	// A pointer is the only optional one.
 	require.Contains(t, sdl, "missing: String,")
 
 	got := run(t, schema, `{
@@ -286,8 +257,6 @@ func TestEveryScalarArgumentParses(t *testing.T) {
 	require.Equal(t, "ok", got["echo"])
 }
 
-// TestBadScalarArgumentsAreReported checks that each parser says what was wrong
-// rather than failing obscurely.
 func TestBadScalarArgumentsAreReported(t *testing.T) {
 	type oneArg[T any] struct{ V T }
 

@@ -1,30 +1,24 @@
 // Package lightning builds GraphQL schemas from Go types.
 //
-// The API is built around one conviction: the Go type already says what the
-// GraphQL type is, so the programmer should not have to say it again. A
-// resolver returning []*Task has declared a list of nullable Task; a struct
-// field tagged with a description has documented itself. Everything else
-// follows from those two.
-//
 //	type Task struct {
 //	    lightning.Meta `graphql:"Task" description:"A unit of work."`
 //
-//	    Key   string `graphql:"-"`
 //	    Title string `description:"What needs doing."`
 //	    Done  bool   `description:"Whether it has been done."`
 //	}
 //
 //	b := lightning.New()
-//	task := lightning.Object[Task](b)
-//	task.Field("owner", store.Owner).Describe("Whoever the task belongs to.")
-//
+//	lightning.Object[Task](b).Field("owner", store.Owner)
 //	b.Query().Field("tasks", store.Tasks)
-//
 //	schema := b.MustBuild()
 //
-// Mistakes are compile errors wherever the compiler can see them — a resolver
-// whose parent or result type is wrong will not build — and named build errors
-// everywhere else.
+// A field's GraphQL type comes from its Go type. Pointers and interfaces are
+// nullable:
+//
+//	string     String!
+//	*string    String
+//	[]*Task    [Task]!
+//	*[]string  [String!]
 package lightning
 
 import (
@@ -37,35 +31,18 @@ import (
 	"github.com/hiett/lightning/graphql"
 )
 
-// Builder accumulates type declarations and turns them into a schema.
-//
-// Declaration and construction are separate passes, which is what lets two
-// types refer to each other: the declaration of Task may mention User before
-// User has been declared, because nothing is resolved until Build.
+// Builder collects type declarations and builds them into a schema.
 type Builder struct {
-	// decls holds every declared type, keyed by the Go type it is about.
 	decls map[reflect.Type]*typeDecl
-	// order preserves declaration order so that builds are deterministic and
-	// error messages come out in the order the author wrote them.
 	order []*typeDecl
-
-	// built caches constructed runtime types, so a type referenced twice is one
-	// type, and a cycle terminates.
 	built map[*typeDecl]graphql.Type
-
 	roots map[operation]*typeDecl
 
-	// scalars holds Go types registered as custom scalars.
-	scalars map[reflect.Type]*scalarBinding
-	// scalarShapes are plugin-supplied claims over families of Go types.
+	scalars      map[reflect.Type]*scalarBinding
 	scalarShapes []func(reflect.Type) *ScalarBinding
 
 	plugins []Plugin
-
-	// errs collects declaration-time problems. They are reported together by
-	// Build rather than one per run, so a schema with three mistakes takes one
-	// round trip to fix rather than three.
-	errs []error
+	errs    []error
 }
 
 type operation int
@@ -107,17 +84,14 @@ func New(plugins ...Plugin) *Builder {
 	return b
 }
 
-// errorf records a declaration-time problem.
 func (b *Builder) errorf(format string, args ...any) {
 	b.errs = append(b.errs, fmt.Errorf(format, args...))
 }
 
-// declFor returns the declaration for a Go type, if it has one.
 func (b *Builder) declFor(goType reflect.Type) *typeDecl {
 	return b.decls[goType]
 }
 
-// declKind distinguishes the sorts of type a declaration can produce.
 type declKind int
 
 const (
@@ -143,43 +117,22 @@ func (k declKind) String() string {
 	}
 }
 
-// typeDecl is a declared type, before it becomes a runtime type.
 type typeDecl struct {
 	name        string
 	description string
 	kind        declKind
+	goType      reflect.Type
+	fields      []*fieldDecl
 
-	// goType is the struct or interface the declaration is about. It is the
-	// identity of the declaration: a Go type maps to exactly one GraphQL type.
-	goType reflect.Type
-
-	fields []*fieldDecl
-
-	// exposeAll reports whether the struct's own exported fields become GraphQL
-	// fields. True for objects and inputs, which is what makes a plain data
-	// type need no field declarations at all.
 	exposeAll bool
-	// hidden names struct fields to leave out, beyond those tagged `graphql:"-"`.
-	hidden map[string]bool
+	hidden    map[string]bool
+	members   []*typeDecl
 
-	// implements names the interfaces this object joins. Membership is
-	// explicit: satisfying a Go interface by accident is normal, and joining a
-	// GraphQL interface by accident is not.
-	implements []*typeDecl
-	// members names the objects belonging to this interface or union, in
-	// declaration order.
-	members []*typeDecl
-
-	// enumValues maps a GraphQL enum value name to the Go value behind it.
 	enumValues   []enumValue
 	enumGoValues map[string]reflect.Value
 
-	// building guards against a declaration cycle that cannot terminate, as
-	// opposed to the ordinary cycles that the built cache handles.
 	building bool
-
-	// meta carries per-type plugin data.
-	meta map[string]any
+	meta     map[string]any
 }
 
 type enumValue struct {
@@ -208,10 +161,7 @@ type fieldDecl struct {
 	built *graphql.Field
 }
 
-// Build turns the declarations into a schema.
-//
-// Every problem found is reported together, so that a schema with several
-// mistakes takes one round trip to fix rather than one per mistake.
+// Build builds the schema, reporting every problem it finds at once.
 func (b *Builder) Build() (*graphql.Schema, error) {
 	if len(b.errs) > 0 {
 		return nil, b.combinedError()
@@ -232,9 +182,6 @@ func (b *Builder) Build() (*graphql.Schema, error) {
 		return nil, err
 	}
 
-	// Build every declared type, not only those reachable from a root: a type
-	// declared and then never referenced is a mistake worth reporting, and a
-	// plugin may reach a type the roots do not.
 	for _, decl := range b.order {
 		if _, err := b.buildDecl(decl); err != nil {
 			b.errs = append(b.errs, err)
@@ -275,8 +222,7 @@ func (b *Builder) Build() (*graphql.Schema, error) {
 	if schema.Query == nil {
 		return nil, errors.New("a schema needs a Query root; declare a field with b.Query()")
 	}
-	// The runtime expects a Mutation object to exist even when empty, as the
-	// SDL printer leaves a fieldless root out of the schema block.
+	// The runtime expects a Mutation object, even an empty one.
 	if schema.Mutation == nil {
 		schema.Mutation = &graphql.Object{Name: "Mutation", Fields: map[string]*graphql.Field{}}
 	}
@@ -295,8 +241,7 @@ func (b *Builder) Build() (*graphql.Schema, error) {
 	return schema, nil
 }
 
-// MustBuild is Build, panicking on failure. It suits a schema built at start-up
-// by a server that cannot run without one.
+// MustBuild is Build, panicking on failure.
 func (b *Builder) MustBuild() *graphql.Schema {
 	schema, err := b.Build()
 	if err != nil {
@@ -305,8 +250,6 @@ func (b *Builder) MustBuild() *graphql.Schema {
 	return schema
 }
 
-// combinedError joins every recorded problem into one error, in declaration
-// order, one per line.
 func (b *Builder) combinedError() error {
 	if len(b.errs) == 1 {
 		return b.errs[0]
@@ -320,7 +263,6 @@ func (b *Builder) combinedError() error {
 	return errors.New(out.String())
 }
 
-// checkNames reports two declarations that claim the same GraphQL name.
 func (b *Builder) checkNames() error {
 	seen := map[string]*typeDecl{}
 	for _, decl := range b.order {
@@ -336,7 +278,6 @@ func (b *Builder) checkNames() error {
 	return nil
 }
 
-// unwrapNonNull removes a NonNull wrapper, if there is one.
 func unwrapNonNull(t graphql.Type) graphql.Type {
 	if nn, ok := t.(*graphql.NonNull); ok {
 		return nn.Type
@@ -344,7 +285,6 @@ func unwrapNonNull(t graphql.Type) graphql.Type {
 	return t
 }
 
-// sortedFieldNames returns a map's keys in a stable order.
 func sortedFieldNames[V any](m map[string]V) []string {
 	names := make([]string, 0, len(m))
 	for name := range m {

@@ -7,76 +7,47 @@ import (
 	"github.com/hiett/lightning/graphql"
 )
 
-// This file is the plugin seam.
-//
-// A plugin is a value installed on a Builder that extends what a schema can
-// express. Relay — the Node interface, global identifiers and connections —
-// is one, and lives in its own package with no privileged access: everything it
-// does, anything else can do.
-//
-// The seam is deliberately a set of small optional interfaces rather than one
-// large one. A plugin implements only what it needs, and a capability added
-// later does not break the plugins that came before it.
-
-// Plugin is the minimum a plugin must be: something with a name, for error
-// messages that say which plugin objected.
+// Plugin extends a Builder. A plugin also implements any of InstallPlugin,
+// FieldPlugin, BeforeBuildPlugin and AfterBuildPlugin.
 type Plugin interface {
 	PluginName() string
 }
 
-// InstallPlugin is implemented by a plugin that contributes types or root
-// fields. Install runs when the plugin is passed to New, before any of the
-// application's own declarations.
+// InstallPlugin is a plugin with declarations of its own. Install runs in New.
 type InstallPlugin interface {
 	Plugin
 	Install(b *Builder) error
 }
 
-// FieldPlugin is implemented by a plugin that inspects or wraps every field as
-// it is built. It is how a plugin adds authorisation, tracing or batching
-// without the field's author naming it.
-//
-// The field is the runtime field, so a plugin may replace its resolver. Doing
-// so should preserve the original: wrapping is composition, and several
-// plugins may wrap the same field.
-//
-// A batch field has two resolvers — Resolve for one parent and BatchResolver
-// for many — and which one runs is decided per request. A plugin that wraps one
-// must wrap the other, or its behaviour will come and go with the batching.
+// FieldPlugin is a plugin that inspects or wraps every field as it is built.
+// A batch field resolves through ResolveBatch rather than Resolve.
 type FieldPlugin interface {
 	Plugin
 	Field(b *Builder, typeName string, info FieldInfo, field *graphql.Field) error
 }
 
-// BeforeBuildPlugin is implemented by a plugin that contributes declarations
-// derived from what the application declared — the Node interface, say, which
-// cannot be assembled until every node type is known.
+// BeforeBuildPlugin is a plugin that declares more once the application's
+// declarations are complete.
 type BeforeBuildPlugin interface {
 	Plugin
 	BeforeBuild(b *Builder) error
 }
 
-// AfterBuildPlugin is implemented by a plugin that inspects or adjusts the
-// finished schema.
+// AfterBuildPlugin is a plugin that inspects or adjusts the finished schema.
 type AfterBuildPlugin interface {
 	Plugin
 	AfterBuild(b *Builder, schema *graphql.Schema) error
 }
 
-// Errorf records a build problem from a plugin. Problems are reported together
-// when the schema is built.
+// Errorf records a problem for Build to report.
 func (b *Builder) Errorf(format string, args ...any) {
 	b.errorf(format, args...)
 }
 
-// Plugins returns the installed plugins, so one plugin can find another.
+// Plugins returns the installed plugins.
 func (b *Builder) Plugins() []Plugin { return b.plugins }
 
-// RootField adds a field to a root operation type from a plugin.
-//
-// The resolver is given in its runtime form, because a plugin's root fields are
-// usually assembled rather than written: relay's node(id:) field resolves to a
-// type the application never names.
+// RootField adds a prebuilt field to a root type.
 func (b *Builder) RootField(op RootOperation, name string, field *graphql.Field) {
 	decl := b.root(operation(op)).decl
 	decl.fields = append(decl.fields, &fieldDecl{
@@ -87,18 +58,16 @@ func (b *Builder) RootField(op RootOperation, name string, field *graphql.Field)
 	})
 }
 
-// RootOperation names a root operation type.
+// RootOperation names a root type.
 type RootOperation int
 
+// The root types.
 const (
-	// QueryRoot is the query root type.
-	QueryRoot RootOperation = RootOperation(opQuery)
-	// MutationRoot is the mutation root type.
+	QueryRoot    RootOperation = RootOperation(opQuery)
 	MutationRoot RootOperation = RootOperation(opMutation)
 )
 
-// DeclaredTypes returns every declared type, in declaration order, so a plugin
-// can find the types it cares about.
+// DeclaredTypes returns every declared type, in declaration order.
 func (b *Builder) DeclaredTypes() []DeclaredType {
 	out := make([]DeclaredType, 0, len(b.order))
 	for _, decl := range b.order {
@@ -107,25 +76,25 @@ func (b *Builder) DeclaredTypes() []DeclaredType {
 	return out
 }
 
-// DeclaredType is a read-only view of a declared type, for plugins.
+// DeclaredType is a plugin's view of a declared type.
 type DeclaredType struct {
 	b    *Builder
 	decl *typeDecl
 }
 
-// Name returns the type's name in the schema.
+// Name returns the type's GraphQL name.
 func (d DeclaredType) Name() string { return d.decl.name }
 
-// GoType returns the Go type behind the declaration.
+// GoType returns the Go type behind the type.
 func (d DeclaredType) GoType() reflect.Type { return d.decl.goType }
 
-// IsObject reports whether the declaration is an object type.
+// IsObject reports whether the type is an object type.
 func (d DeclaredType) IsObject() bool { return d.decl.kind == kindObject }
 
-// IsInterface reports whether the declaration is an interface type.
+// IsInterface reports whether the type is an interface.
 func (d DeclaredType) IsInterface() bool { return d.decl.kind == kindInterface }
 
-// Members returns the types belonging to an interface or union.
+// Members returns the members of an interface or union.
 func (d DeclaredType) Members() []DeclaredType {
 	out := make([]DeclaredType, 0, len(d.decl.members))
 	for _, member := range d.decl.members {
@@ -134,13 +103,13 @@ func (d DeclaredType) Members() []DeclaredType {
 	return out
 }
 
-// HasField reports whether the type will have a field of this name, whether it
-// was declared or comes from a struct field.
+// HasField reports whether the type has a field named name, declared or from
+// its struct.
 func (d DeclaredType) HasField(name string) bool {
 	return d.b.fieldNames(d.decl)[name]
 }
 
-// FieldNames returns every field name the type will have, in schema order.
+// FieldNames returns the type's field names, sorted.
 func (d DeclaredType) FieldNames() []string {
 	names := d.b.fieldNames(d.decl)
 	out := make([]string, 0, len(names))
@@ -151,14 +120,13 @@ func (d DeclaredType) FieldNames() []string {
 	return out
 }
 
-// Meta returns plugin data attached to the type.
+// Meta returns the value attached under key.
 func (d DeclaredType) Meta(key string) (any, bool) {
 	v, ok := d.decl.meta[key]
 	return v, ok
 }
 
-// SetMeta attaches plugin data to the type. The key should be namespaced by
-// the plugin that owns it.
+// SetMeta attaches a value for plugins to read.
 func (d DeclaredType) SetMeta(key string, value any) {
 	if d.decl.meta == nil {
 		d.decl.meta = map[string]any{}
@@ -166,7 +134,7 @@ func (d DeclaredType) SetMeta(key string, value any) {
 	d.decl.meta[key] = value
 }
 
-// AddField adds a field to a declared type from a plugin, in its runtime form.
+// AddField adds a prebuilt field to the type.
 func (d DeclaredType) AddField(name string, field *graphql.Field) {
 	d.decl.fields = append(d.decl.fields, &fieldDecl{
 		name:   name,

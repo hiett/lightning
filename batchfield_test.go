@@ -11,15 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Owner is the type a batched field resolves to.
 type Owner struct {
 	lightning.Meta `description:"Someone a task belongs to."`
 
 	Name string `description:"Their name."`
 }
 
-// listSchema builds a schema whose query returns several tasks, so that a field
-// on Task is asked for more than one parent at a time.
 func listSchema(t *testing.T, declare func(task *lightning.Type[Task])) *lightning.Builder {
 	t.Helper()
 
@@ -39,8 +36,6 @@ func listSchema(t *testing.T, declare func(task *lightning.Type[Task])) *lightni
 	return b
 }
 
-// TestBatchResolvesEveryParentAtOnce is the point of batching: one call, not
-// one per parent.
 func TestBatchResolvesEveryParentAtOnce(t *testing.T) {
 	var calls atomic.Int32
 
@@ -68,8 +63,6 @@ func TestBatchResolvesEveryParentAtOnce(t *testing.T) {
 	require.Equal(t, int32(1), calls.Load(), "three parents should have cost one call")
 }
 
-// TestBatchTakesItsTypeFromTheResolver holds the central convention: a batch
-// field is an ordinary field, so the element type still says everything.
 func TestBatchTakesItsTypeFromTheResolver(t *testing.T) {
 	b := listSchema(t, func(task *lightning.Type[Task]) {
 		task.Batch("nullableOwner", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
@@ -85,9 +78,6 @@ func TestBatchTakesItsTypeFromTheResolver(t *testing.T) {
 	require.Contains(t, sdl, "wordCount: Int!\n")
 }
 
-// TestBatchFillsNullsForMissingResults covers the ordinary case of a lookup
-// that finds nothing: a nil result is null, and the parents around it are
-// unaffected.
 func TestBatchFillsNullsForMissingResults(t *testing.T) {
 	b := listSchema(t, func(task *lightning.Type[Task]) {
 		task.Batch("owner", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
@@ -109,8 +99,6 @@ func TestBatchFillsNullsForMissingResults(t *testing.T) {
 	require.Equal(t, "t3", tasks[2].(map[string]any)["owner"].(map[string]any)["name"])
 }
 
-// TestLoadDeduplicatesKeys is the reason Load exists: three tasks that share an
-// owner cost one lookup, not three.
 func TestLoadDeduplicatesKeys(t *testing.T) {
 	var asked [][]string
 
@@ -141,8 +129,6 @@ func TestLoadDeduplicatesKeys(t *testing.T) {
 	require.Equal(t, "someone-else", tasks[2].(map[string]any)["owner"].(map[string]any)["name"])
 }
 
-// TestBatchArgsPassesTheSelectionsArguments covers arguments on a batch field.
-// They come from one selection, so they are the same for every parent.
 func TestBatchArgsPassesTheSelectionsArguments(t *testing.T) {
 	type PrefixArgs struct {
 		Prefix string `description:"What to put in front."`
@@ -164,7 +150,6 @@ func TestBatchArgsPassesTheSelectionsArguments(t *testing.T) {
 	require.Equal(t, "#t3", tasks[2].(map[string]any)["label"])
 }
 
-// TestBatchReportsAMisalignedResult catches the one mistake the shape allows.
 func TestBatchReportsAMisalignedResult(t *testing.T) {
 	b := listSchema(t, func(task *lightning.Type[Task]) {
 		task.Batch("owner", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
@@ -176,8 +161,6 @@ func TestBatchReportsAMisalignedResult(t *testing.T) {
 	require.ErrorContains(t, err, "Task.owner: the batch resolver was given 3 parents and returned 1 results")
 }
 
-// TestBatchErrorsReachTheCaller checks that a failed lookup is reported rather
-// than swallowed.
 func TestBatchErrorsReachTheCaller(t *testing.T) {
 	b := listSchema(t, func(task *lightning.Type[Task]) {
 		task.Batch("owner", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
@@ -189,8 +172,7 @@ func TestBatchErrorsReachTheCaller(t *testing.T) {
 	require.ErrorContains(t, err, "the owner store is down")
 }
 
-// bothWays builds a schema whose Task.probe field is declared by declare and runs
-// query against it.
+// bothWays runs query against listSchema with the field declare adds.
 func bothWays(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.Field, query string) map[string]any {
 	t.Helper()
 
@@ -204,7 +186,6 @@ func bothWays(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.
 	return run(t, build(true), query)
 }
 
-// bothWaysErr is bothWays for the cases that are about what goes wrong.
 func bothWaysErr(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.Field, query string) error {
 	t.Helper()
 
@@ -220,8 +201,6 @@ func bothWaysErr(t *testing.T, declare func(task *lightning.Type[Task]) *lightni
 	return err
 }
 
-// TestBatchPanicBecomesAnError checks that a resolver that panics is reported
-// rather than taking the process with it.
 func TestBatchPanicBecomesAnError(t *testing.T) {
 	err := bothWaysErr(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]string, error) {
@@ -231,8 +210,6 @@ func TestBatchPanicBecomesAnError(t *testing.T) {
 	require.ErrorContains(t, err, "bad times")
 }
 
-// TestBatchNullableResults covers a resolver whose results are pointers, some
-// of them nil.
 func TestBatchNullableResults(t *testing.T) {
 	got := bothWays(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]*string, error) {
@@ -254,7 +231,6 @@ func TestBatchNullableResults(t *testing.T) {
 	require.Equal(t, "probed t3", tasks[2].(map[string]any)["probe"])
 }
 
-// probeStatus is an enum returned from a batch field.
 type probeStatus int32
 
 const (
@@ -262,8 +238,6 @@ const (
 	probeBad
 )
 
-// TestBatchEnumResults checks that a batched field resolving to an enum reports
-// the enum's names.
 func TestBatchEnumResults(t *testing.T) {
 	build := func(batched bool) *graphql.Schema {
 		b := lightning.New()
@@ -292,8 +266,6 @@ func TestBatchEnumResults(t *testing.T) {
 	}
 }
 
-// TestBatchObjectAndListResults checks the two shapes beyond a scalar: a
-// resolved object, and a list per parent.
 func TestBatchObjectAndListResults(t *testing.T) {
 	got := bothWays(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
@@ -318,8 +290,6 @@ func TestBatchObjectAndListResults(t *testing.T) {
 	require.Equal(t, []any{"t1", "One"}, got["tasks"].([]any)[0].(map[string]any)["labels"])
 }
 
-// TestBatchIsNotCalledForAnEmptyList checks that no parents means no call, in
-// either mode.
 func TestBatchIsNotCalledForAnEmptyList(t *testing.T) {
 	build := func(batched bool) *graphql.Schema {
 		b := lightning.New()
@@ -340,8 +310,6 @@ func TestBatchIsNotCalledForAnEmptyList(t *testing.T) {
 	}
 }
 
-// TestBatchOverAValueList checks a resolver whose parents arrive as values
-// rather than pointers, which is how a list of structs reaches a field.
 func TestBatchOverAValueList(t *testing.T) {
 	b := lightning.New()
 	task := lightning.Object[Task](b)
@@ -362,8 +330,6 @@ func TestBatchOverAValueList(t *testing.T) {
 	require.Equal(t, "probed Two", tasks[1].(map[string]any)["probe"])
 }
 
-// TestBatchNonNullOverride checks that a batch field can be marked non-null
-// like any other, and that the schema says so.
 func TestBatchNonNullOverride(t *testing.T) {
 	b := listSchema(t, func(task *lightning.Type[Task]) {
 		task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {

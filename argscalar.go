@@ -9,13 +9,6 @@ import (
 	"time"
 )
 
-// This file reads GraphQL argument values into Go values.
-//
-// Every conversion here is strict. A value that does not fit its destination is
-// an error rather than a truncation: silently turning 2147483648 into a
-// negative number, or 1.5 into 1, corrupts an argument in a way the client
-// cannot see and the server cannot detect later.
-
 func base64Decode(text string) ([]byte, error) {
 	decoded, err := base64.StdEncoding.DecodeString(text)
 	if err != nil {
@@ -24,7 +17,6 @@ func base64Decode(text string) ([]byte, error) {
 	return decoded, nil
 }
 
-// scalarArgParser returns the parser for a scalar Go type.
 func scalarArgParser(goType reflect.Type) (func(any, reflect.Value) error, bool) {
 	switch goType {
 	case reflect.TypeOf(ID{}):
@@ -119,8 +111,7 @@ func parseIDArg(value any, dest reflect.Value) error {
 		dest.Set(reflect.ValueOf(ID{Value: v}))
 		return nil
 	case float64:
-		// The specification allows an ID to arrive as an integer, and says it
-		// is the same identifier as its string form.
+		// The spec lets an ID arrive as an integer.
 		if v != math.Trunc(v) {
 			return fmt.Errorf("not a valid ID")
 		}
@@ -157,10 +148,6 @@ func asFloat(value any) (float64, bool) {
 	return 0, false
 }
 
-// parseInt64Arg reads an Int64 argument. The wire form is a string, but a JSON
-// number is accepted when it is exactly an integer — a client that sends 5
-// rather than "5" should not be punished, while one that sends a value that has
-// already lost precision should be.
 func parseInt64Arg(value any) (int64, error) {
 	switch v := value.(type) {
 	case int64:
@@ -206,8 +193,6 @@ func parseUint64Arg(value any) (uint64, error) {
 	}
 }
 
-// parseBoundedInt reads an Int argument into a signed destination of the given
-// width, refusing anything that does not fit.
 func parseBoundedInt(value any, bits int) (int64, error) {
 	var parsed int64
 
@@ -230,7 +215,6 @@ func parseBoundedInt(value any, bits int) (int64, error) {
 	return parsed, nil
 }
 
-// parseBoundedUint is parseBoundedInt for unsigned destinations.
 func parseBoundedUint(value any, bits int) (uint64, error) {
 	var parsed int64
 

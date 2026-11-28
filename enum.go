@@ -8,22 +8,13 @@ import (
 	"github.com/hiett/lightning/graphql"
 )
 
-// Enum declares the Go type T as a GraphQL enum.
-//
-// The map gives each GraphQL value name the Go value behind it:
-//
-//	type Status int32
-//	const (
-//	    StatusTodo Status = iota
-//	    StatusDone
-//	)
+// Enum declares the Go type T as a GraphQL enum, mapping each value's name to
+// its Go value. Fields of type T then have the enum type.
 //
 //	lightning.Enum(b, "TaskStatus", map[string]Status{
 //	    "TODO": StatusTodo,
 //	    "DONE": StatusDone,
 //	})
-//
-// A field returning Status then has the enum type, with no further declaration.
 func Enum[T comparable](b *Builder, name string, values map[string]T) *EnumType[T] {
 	goType := reflect.TypeFor[T]()
 	decl := b.declare(goType, kindEnum)
@@ -56,19 +47,19 @@ func Enum[T comparable](b *Builder, name string, values map[string]T) *EnumType[
 	return &EnumType[T]{b: b, decl: decl}
 }
 
-// EnumType is a handle on a declared enum.
+// EnumType is a declared enum.
 type EnumType[T comparable] struct {
 	b    *Builder
 	decl *typeDecl
 }
 
-// Describe sets the enum's description.
+// Describe documents the enum.
 func (e *EnumType[T]) Describe(description string) *EnumType[T] {
 	e.decl.description = description
 	return e
 }
 
-// Value documents one of the enum's values.
+// Value returns the enum's value named name, so it can be documented.
 func (e *EnumType[T]) Value(name string) *EnumValue[T] {
 	for i := range e.decl.enumValues {
 		if e.decl.enumValues[i].name == name {
@@ -79,10 +70,10 @@ func (e *EnumType[T]) Value(name string) *EnumValue[T] {
 	return &EnumValue[T]{decl: &enumValue{}}
 }
 
-// EnumValue is one value of an enum, returned so that it can be documented.
+// EnumValue is one value of an enum.
 type EnumValue[T comparable] struct{ decl *enumValue }
 
-// Describe sets the value's description.
+// Describe documents the value.
 func (v *EnumValue[T]) Describe(description string) *EnumValue[T] {
 	v.decl.description = description
 	return v
@@ -97,7 +88,6 @@ func (v *EnumValue[T]) Deprecate(reason string) *EnumValue[T] {
 	return v
 }
 
-// buildEnum constructs an enum type.
 func (b *Builder) buildEnum(decl *typeDecl) (graphql.Type, error) {
 	enum := &graphql.Enum{
 		Type:               decl.name,
@@ -126,7 +116,6 @@ func (b *Builder) buildEnum(decl *typeDecl) (graphql.Type, error) {
 	return enum, nil
 }
 
-// buildInput constructs an input object type.
 func (b *Builder) buildInput(decl *typeDecl) (graphql.Type, error) {
 	input := &graphql.InputObject{
 		Name:              decl.name,
