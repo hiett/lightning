@@ -1,14 +1,5 @@
 node_modules/
-.swp
-.swo
-.*.swp
-.*.swo
-experimental/
 *~
-
-.rpt2_cache/
-
-federation/testdata/temp/*
-
+.*.swp
 PLAN.md
 CLAUDE.md
