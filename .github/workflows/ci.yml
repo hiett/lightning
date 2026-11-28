@@ -87,7 +87,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: example/web/package-lock.json
+          cache-dependency-path: |
+            example/web/package-lock.json
+            js/package-lock.json
 
       - name: export schema.graphql
         working-directory: example
@@ -95,6 +97,10 @@ jobs:
 
       - name: the exported schema is up to date
         run: git diff --exit-code -- example/schema.graphql
+
+      - name: install the relay network layer
+        working-directory: js
+        run: npm ci
 
       - name: install
         working-directory: example/web
