@@ -272,8 +272,7 @@ func TestDirectivesOnRepeatedSelections(t *testing.T) {
 		t.Helper()
 		q := graphql.MustParse(query, nil)
 		require.NoError(t, graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet))
-		e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-		result, err := e.Execute(context.Background(), built.Query, nil, q)
+		result, err := graphql.Execute(context.Background(), built.Query, nil, q)
 		require.NoError(t, err)
 		return internal.AsJSON(result)
 	}

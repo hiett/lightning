@@ -102,7 +102,7 @@ func connection[P, T, A any](parent *lightning.Type[P], name string, resolve fun
 		elemType = elemType.Elem()
 	}
 
-	return parent.RawFieldArgs(name, argsType, func(ctx context.Context, source, rawArgs any, _ *graphql.SelectionSet) (any, error) {
+	return parent.RawFieldArgs(name, argsType, func(ctx context.Context, source, rawArgs any) (any, error) {
 		page, extra, err := splitArgs[A](rawArgs)
 		if err != nil {
 			return nil, err
@@ -290,7 +290,8 @@ func accessor[S any](typ graphql.Type, description string, read func(S) any) *gr
 		Type:           typ,
 		Description:    description,
 		ParseArguments: noArguments,
-		Resolve: func(_ context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+		Inline:         true,
+		Resolve: func(_ context.Context, source, _ any) (any, error) {
 			return read(source.(S)), nil
 		},
 	}

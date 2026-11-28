@@ -80,11 +80,10 @@ func (b *Builder) Plugins() []Plugin { return b.plugins }
 func (b *Builder) RootField(op RootOperation, name string, field *graphql.Field) {
 	decl := b.root(operation(op)).decl
 	decl.fields = append(decl.fields, &fieldDecl{
-		name:    name,
-		built:   field,
-		source:  "plugin",
-		meta:    map[string]any{},
-		builtBy: "plugin",
+		name:   name,
+		built:  field,
+		source: "plugin",
+		meta:   map[string]any{},
 	})
 }
 
@@ -182,10 +181,9 @@ func (d DeclaredType) SetKeyField(field *graphql.Field) {
 // AddField adds a field to a declared type from a plugin, in its runtime form.
 func (d DeclaredType) AddField(name string, field *graphql.Field) {
 	d.decl.fields = append(d.decl.fields, &fieldDecl{
-		name:    name,
-		built:   field,
-		source:  "plugin",
-		meta:    map[string]any{},
-		builtBy: "plugin",
+		name:   name,
+		built:  field,
+		source: "plugin",
+		meta:   map[string]any{},
 	})
 }

@@ -54,7 +54,8 @@ func (r *Relay) addRootFields(b *lightning.Builder) {
 		Type:           &graphql.NonNull{Type: idScalar()},
 		Description:    "A globally unique identifier.",
 		ParseArguments: noArguments,
-		Resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+		Inline:         true,
+		Resolve: func(ctx context.Context, source, _ any) (any, error) {
 			node, err := r.nodeFor(source)
 			if err != nil {
 				return nil, err
@@ -84,8 +85,7 @@ func (r *Relay) addRootFields(b *lightning.Builder) {
 		Args:            map[string]graphql.Type{"id": &graphql.NonNull{Type: idScalar()}},
 		ArgDescriptions: map[string]string{"id": "The object's global identifier."},
 		ParseArguments:  parseOneID,
-		Expensive:       true,
-		Resolve: func(ctx context.Context, _, args any, _ *graphql.SelectionSet) (any, error) {
+		Resolve: func(ctx context.Context, _, args any) (any, error) {
 			return r.resolveOne(ctx, args.(string))
 		},
 	})
@@ -96,8 +96,7 @@ func (r *Relay) addRootFields(b *lightning.Builder) {
 		Args:            map[string]graphql.Type{"ids": &graphql.NonNull{Type: &graphql.List{Type: &graphql.NonNull{Type: idScalar()}}}},
 		ArgDescriptions: map[string]string{"ids": "The objects' global identifiers."},
 		ParseArguments:  parseIDList,
-		Expensive:       true,
-		Resolve: func(ctx context.Context, _, args any, _ *graphql.SelectionSet) (any, error) {
+		Resolve: func(ctx context.Context, _, args any) (any, error) {
 			ids := args.([]string)
 			out := make([]any, 0, len(ids))
 			for _, id := range ids {

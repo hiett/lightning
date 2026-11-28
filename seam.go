@@ -47,7 +47,6 @@ func (t *Type[T]) RawFieldArgs(
 		resolve:  resolve,
 		typeOf:   typeOf,
 		source:   "plugin",
-		builtBy:  "plugin",
 		meta:     map[string]any{},
 		goResult: nil,
 	}

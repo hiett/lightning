@@ -70,8 +70,7 @@ func TestErrorPathIsClientSafe(t *testing.T) {
 	q := graphql.MustParse(`{ safe }`, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	_, err := e.Execute(context.Background(), built.Query, nil, q)
+	_, err := graphql.Execute(context.Background(), built.Query, nil, q)
 	require.Error(t, err)
 
 	errs := graphql.AsResponseErrors(err)

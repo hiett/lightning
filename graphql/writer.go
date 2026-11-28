@@ -1,144 +1,66 @@
 package graphql
 
-import (
-	"context"
-	"encoding/json"
-	"sync"
-)
+import "context"
 
-// keysWantedKey marks a computation whose result will be diffed, and which
-// therefore needs the __key correlation fields.
 type keysWantedKey struct{}
 
-// WithKeys marks a context as wanting the __key field on every object that has
-// one.
-//
-// The live-query diff protocol uses __key to line up the elements of a list
-// between one push and the next; nothing else does, and a plain query response
-// should carry only what the client selected.
 func WithKeys(ctx context.Context) context.Context {
 	return context.WithValue(ctx, keysWantedKey{}, true)
 }
 
-// wantsKeys reports whether __key should be emitted.
 func wantsKeys(ctx context.Context) bool {
 	wanted, _ := ctx.Value(keysWantedKey{}).(bool)
 	return wanted
 }
 
-// errorRecorder is a concurrency-safe way where we can record the first error
-// we get from executing the graphql query.
-type errorRecorder struct {
-	sync.Once
-	err error
-}
-
-func (e *errorRecorder) record(err error) {
-	if err == nil {
-		return
-	}
-	e.Do(func() {
-		e.err = err
-	})
-}
-
-// pathTracker records where in the response a node sits. A segment is a field
-// alias (string) or a list index (int); a nil segment contributes nothing,
-// which is how intermediate nodes that are not addressable in a response path
-// are skipped.
-type pathTracker struct {
-	parent  *pathTracker
-	segment interface{}
-}
-
-// getPath returns the node's path innermost-first.
-func (p *pathTracker) getPath() []interface{} {
-	path := make([]interface{}, 0)
-	cur := p
-	for cur != nil {
-		if cur.segment != nil {
-			path = append(path, cur.segment)
-		}
-		cur = cur.parent
-	}
-	return path
-}
-
-// newTopLevelOutputNode creates a top-level object writer, this should be
-// the object writer that starts the graphql query.
-//
-// It contributes no path segment: a response path starts at the root field, not
-// at the operation.
-func newTopLevelOutputNode() *outputNode {
-	return &outputNode{
-		pathTracker: &pathTracker{},
-		errRecorder: &errorRecorder{},
-	}
-}
-
-// newOutputNode creates an object writer as a part of a chain of objects.
-// It keeps track of the path and current parent so we can properly propagate
-// error information up the stack.
-func newOutputNode(parent *outputNode, segment interface{}) *outputNode {
-	return &outputNode{
-		pathTracker: &pathTracker{parent: parent.pathTracker, segment: segment},
-		errRecorder: parent.errRecorder,
-	}
-}
-
 type outputNode struct {
-	pathTracker *pathTracker
-	res         interface{}
-	errRecorder *errorRecorder
+	e       *executor
+	parent  *outputNode
+	segment any
+	value   any
 }
 
-func (o *outputNode) MarshalJSON() ([]byte, error) {
-	return json.Marshal(o.res)
+func (e *executor) root() *outputNode {
+	return &outputNode{e: e}
 }
 
-func (o *outputNode) Fill(res interface{}) {
-	o.res = res
+func (n *outputNode) child(segment any) *outputNode {
+	return &outputNode{e: n.e, parent: n, segment: segment}
 }
 
-func (o *outputNode) Fail(err error) {
-	path := o.getPath()
-	err = nestPathErrorMulti(path, err)
-	o.errRecorder.record(err)
+func (n *outputNode) fill(value any) {
+	n.value = value
 }
 
-// getPath traverses the parent list to get the current execution path.
-func (o *outputNode) getPath() []interface{} {
-	return o.pathTracker.getPath()
+func (n *outputNode) fail(err error) {
+	var path []any
+	for node := n; node.parent != nil; node = node.parent {
+		path = append(path, node.segment)
+	}
+	n.e.fail(nestPathErrorMulti(path, err))
 }
 
-// Unwraps the object writer JSON map to a "regular" JSON comparable type.
-func outputNodeToJSON(src interface{}) interface{} {
-	switch src := src.(type) {
-	case map[string]*outputNode:
-		newMap := make(map[string]interface{}, len(src))
-		for key, val := range src {
-			newMap[key] = outputNodeToJSON(val)
-		}
-		return newMap
-	case []*outputNode:
-		newList := make([]interface{}, len(src))
-		for idx, val := range src {
-			newList[idx] = outputNodeToJSON(val)
-		}
-		return newList
+func outputToJSON(value any) any {
+	switch value := value.(type) {
 	case *outputNode:
-		return outputNodeToJSON(src.res)
-	case []interface{}:
-		for idx := range src {
-			src[idx] = outputNodeToJSON(src[idx])
+		return outputToJSON(value.value)
+	case map[string]*outputNode:
+		out := make(map[string]any, len(value))
+		for key, node := range value {
+			out[key] = outputToJSON(node)
 		}
-		return src
-	case map[string]interface{}:
-		for key := range src {
-			src[key] = outputNodeToJSON(src[key])
+		return out
+	case map[string]any:
+		for key, v := range value {
+			value[key] = outputToJSON(v)
 		}
-		return src
+		return value
+	case []any:
+		for i, v := range value {
+			value[i] = outputToJSON(v)
+		}
+		return value
 	default:
-		return src
+		return value
 	}
 }

@@ -164,29 +164,6 @@ func TestBatchArgsPassesTheSelectionsArguments(t *testing.T) {
 	require.Equal(t, "#t3", tasks[2].(map[string]any)["label"])
 }
 
-// TestUseBatchFallsBackToOneParentAtATime is the rollout switch. The same
-// resolver answers either way, so there is no second implementation to keep in
-// step with the first.
-func TestUseBatchFallsBackToOneParentAtATime(t *testing.T) {
-	var sizes []int
-
-	b := listSchema(t, func(task *lightning.Type[Task]) {
-		task.Batch("owner", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
-			sizes = append(sizes, len(tasks))
-			out := make([]*Owner, len(tasks))
-			for i, task := range tasks {
-				out[i] = &Owner{Name: task.Key}
-			}
-			return out, nil
-		}).UseBatch(func(ctx context.Context) bool { return false })
-	})
-
-	got := run(t, b.MustBuild(), `{ tasks { owner { name } } }`)
-	tasks := got["tasks"].([]any)
-	require.Equal(t, "t1", tasks[0].(map[string]any)["owner"].(map[string]any)["name"])
-	require.Equal(t, []int{1, 1, 1}, sizes)
-}
-
 // TestBatchReportsAMisalignedResult catches the one mistake the shape allows.
 func TestBatchReportsAMisalignedResult(t *testing.T) {
 	b := listSchema(t, func(task *lightning.Type[Task]) {
@@ -211,20 +188,6 @@ func TestLoadReportsAMisalignedResult(t *testing.T) {
 	require.ErrorContains(t, err, "owner: asked for 3 keys and got 0 results")
 }
 
-// TestUseBatchOnAPlainFieldIsReported keeps the mistake at build time rather
-// than letting it silently do nothing.
-func TestUseBatchOnAPlainFieldIsReported(t *testing.T) {
-	b := lightning.New()
-	task := lightning.Object[Task](b)
-	task.Attr("shout", func(t *Task) string { return t.Title }).
-		UseBatch(func(ctx context.Context) bool { return true })
-
-	b.Query().Field("task", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
-
-	_, err := b.Build()
-	require.ErrorContains(t, err, "UseBatch is for a field declared with Batch, BatchArgs or Load")
-}
-
 // TestBatchErrorsReachTheCaller checks that a failed lookup is reported rather
 // than swallowed.
 func TestBatchErrorsReachTheCaller(t *testing.T) {
@@ -238,31 +201,19 @@ func TestBatchErrorsReachTheCaller(t *testing.T) {
 	require.ErrorContains(t, err, "the owner store is down")
 }
 
-// The cases below run the same resolver twice — once batched, once one parent
-// at a time — because the two paths must agree. In the old library they were
-// two separate functions that had to be kept in step by hand; here there is one
-// function, and the switch only changes how often it is called.
-
-// bothWays builds a schema whose Task.probe field is declared by declare, runs
-// query against it batched and unbatched, and returns the batched result after
-// checking the two agree.
+// bothWays builds a schema whose Task.probe field is declared by declare and runs
+// query against it.
 func bothWays(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.Field, query string) map[string]any {
 	t.Helper()
 
 	build := func(batched bool) *graphql.Schema {
 		b := listSchema(t, func(task *lightning.Type[Task]) {
-			field := declare(task)
-			if !batched {
-				field.UseBatch(func(ctx context.Context) bool { return false })
-			}
+			declare(task)
 		})
 		return b.MustBuild()
 	}
 
-	batched := run(t, build(true), query)
-	unbatched := run(t, build(false), query)
-	require.Equal(t, batched, unbatched, "batched and unbatched runs must agree")
-	return batched
+	return run(t, build(true), query)
 }
 
 // bothWaysErr is bothWays for the cases that are about what goes wrong.
@@ -271,19 +222,14 @@ func bothWaysErr(t *testing.T, declare func(task *lightning.Type[Task]) *lightni
 
 	build := func(batched bool) *graphql.Schema {
 		b := listSchema(t, func(task *lightning.Type[Task]) {
-			field := declare(task)
-			if !batched {
-				field.UseBatch(func(ctx context.Context) bool { return false })
-			}
+			declare(task)
 		})
 		return b.MustBuild()
 	}
 
-	_, batchedErr := runErr(t, build(true), query)
-	_, unbatchedErr := runErr(t, build(false), query)
-	require.Error(t, batchedErr)
-	require.Error(t, unbatchedErr)
-	return batchedErr
+	_, err := runErr(t, build(true), query)
+	require.Error(t, err)
+	return err
 }
 
 // TestBatchPanicBecomesAnError checks that a resolver that panics is reported
@@ -335,7 +281,7 @@ func TestBatchEnumResults(t *testing.T) {
 		b := lightning.New()
 		lightning.Enum(b, "ProbeStatus", map[string]probeStatus{"ok": probeOK, "bad": probeBad})
 		task := lightning.Object[Task](b)
-		field := task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]probeStatus, error) {
+		task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]probeStatus, error) {
 			out := make([]probeStatus, len(tasks))
 			for i, task := range tasks {
 				if task.Key == "t2" {
@@ -344,16 +290,13 @@ func TestBatchEnumResults(t *testing.T) {
 			}
 			return out, nil
 		})
-		if !batched {
-			field.UseBatch(func(ctx context.Context) bool { return false })
-		}
 		b.Query().Field("tasks", func(ctx context.Context, _ *lightning.Root) ([]*Task, error) {
 			return []*Task{{Key: "t1"}, {Key: "t2"}}, nil
 		})
 		return b.MustBuild()
 	}
 
-	for _, batched := range []bool{true, false} {
+	for _, batched := range []bool{true} {
 		got := run(t, build(batched), `{ tasks { probe } }`)
 		tasks := got["tasks"].([]any)
 		require.Equal(t, "ok", tasks[0].(map[string]any)["probe"])
@@ -393,20 +336,17 @@ func TestBatchIsNotCalledForAnEmptyList(t *testing.T) {
 	build := func(batched bool) *graphql.Schema {
 		b := lightning.New()
 		task := lightning.Object[Task](b)
-		field := task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]string, error) {
+		task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]string, error) {
 			require.Fail(t, "the resolver should not have been called")
 			return nil, nil
 		})
-		if !batched {
-			field.UseBatch(func(ctx context.Context) bool { return false })
-		}
 		b.Query().Field("tasks", func(ctx context.Context, _ *lightning.Root) ([]*Task, error) {
 			return []*Task{}, nil
 		})
 		return b.MustBuild()
 	}
 
-	for _, batched := range []bool{true, false} {
+	for _, batched := range []bool{true} {
 		got := run(t, build(batched), `{ tasks { probe } }`)
 		require.Empty(t, got["tasks"])
 	}

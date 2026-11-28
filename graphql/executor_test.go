@@ -29,7 +29,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	a := &graphql.Object{
 		Name: "A",
 		KeyField: &graphql.Field{
-			Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+			Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 				return source, nil
 			},
 			Type: &graphql.Scalar{Type: "string"},
@@ -38,7 +38,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	query.Fields["a"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return 0, nil
 		},
 		Type:           a,
@@ -46,7 +46,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	query.Fields["as"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return []int{0, 1, 2, 3}, nil
 		},
 		Type:           &graphql.List{Type: a},
@@ -54,7 +54,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	query.Fields["static"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return "static", nil
 		},
 		Type:           &graphql.Scalar{Type: "string"},
@@ -62,7 +62,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	query.Fields["error"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return nil, errors.New("test error")
 		},
 		Type:           &graphql.Scalar{Type: "string"},
@@ -70,7 +70,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	query.Fields["panic"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			panic("test panic")
 		},
 		Type:           &graphql.Scalar{Type: "string"},
@@ -78,7 +78,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	a.Fields["value"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return source.(int), nil
 		},
 		Type:           &graphql.Scalar{Type: "int"},
@@ -86,7 +86,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	a.Fields["valuePtr"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			temp := source.(int)
 			if temp%2 == 0 {
 				return nil, nil
@@ -98,7 +98,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	a.Fields["nested"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return source.(int) + 1, nil
 		},
 		Type:           a,
@@ -106,7 +106,7 @@ func makeQuery(onArgParse *func()) *graphql.Object {
 	}
 
 	a.Fields["fieldWithArgs"] = &graphql.Field{
-		Resolve: func(ctx context.Context, source, args interface{}, selectionSet *graphql.SelectionSet) (interface{}, error) {
+		Resolve: func(ctx context.Context, source, args interface{}) (interface{}, error) {
 			return 1, nil
 		},
 		Type: &graphql.Scalar{Type: "int"},

@@ -82,11 +82,6 @@ type subscribePayload struct {
 // TransportWSOption configures a TransportWSHandler.
 type TransportWSOption func(*transportWSHandler)
 
-// WithTransportWSExecutor sets the executor used to run operations.
-func WithTransportWSExecutor(executor ExecutorRunner) TransportWSOption {
-	return func(h *transportWSHandler) { h.executor = executor }
-}
-
 // WithTransportWSMiddleware adds middleware run around every operation.
 func WithTransportWSMiddleware(middlewares ...MiddlewareFunc) TransportWSOption {
 	return func(h *transportWSHandler) { h.middlewares = append(h.middlewares, middlewares...) }
@@ -136,7 +131,6 @@ func WithTransportWSUpgrader(upgrader websocket.Upgrader) TransportWSOption {
 func TransportWSHandler(schema *Schema, options ...TransportWSOption) http.Handler {
 	h := &transportWSHandler{
 		schema:                schema,
-		executor:              NewExecutor(NewImmediateGoroutineScheduler()),
 		connectionInitTimeout: DefaultConnectionInitTimeout,
 		minRerunInterval:      DefaultMinRerunInterval,
 		writeTimeout:          DefaultWriteTimeout,
@@ -154,7 +148,6 @@ func TransportWSHandler(schema *Schema, options ...TransportWSOption) http.Handl
 
 type transportWSHandler struct {
 	schema      *Schema
-	executor    ExecutorRunner
 	middlewares []MiddlewareFunc
 	upgrader    websocket.Upgrader
 
@@ -429,7 +422,7 @@ func (c *transportWSConn) execute(ctx context.Context, id string, query *Query, 
 	middlewares := append([]MiddlewareFunc(nil), c.handler.middlewares...)
 	middlewares = append(middlewares, func(input *ComputationInput, next MiddlewareNextFunc) *ComputationOutput {
 		output := next(input)
-		output.Current, output.Error = c.handler.executor.Execute(input.Ctx, root, nil, input.ParsedQuery)
+		output.Current, output.Error = Execute(input.Ctx, root, nil, input.ParsedQuery)
 		return output
 	})
 

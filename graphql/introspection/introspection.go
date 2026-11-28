@@ -546,8 +546,7 @@ func RunIntrospectionQuery(schema *graphql.Schema) ([]byte, error) {
 		return nil, err
 	}
 
-	executor := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	value, err := executor.Execute(context.Background(), schema.Query, nil, query)
+	value, err := graphql.Execute(context.Background(), schema.Query, nil, query)
 	if err != nil {
 		return nil, err
 	}

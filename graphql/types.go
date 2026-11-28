@@ -197,42 +197,30 @@ var _ Type = &Enum{}
 var _ Type = &Union{}
 var _ Type = &Interface{}
 
-// A Resolver calculates the value of a field of an object
-type Resolver func(ctx context.Context, source, args interface{}, selectionSet *SelectionSet) (interface{}, error)
+// A Resolver computes a field's value for one parent.
+type Resolver func(ctx context.Context, source, args any) (any, error)
 
-// A BatchResolver calculates the value of a field for a slice of objects.
-type BatchResolver func(ctx context.Context, sources []interface{}, args interface{}, selectionSet *SelectionSet) ([]interface{}, error)
+// A BatchResolver computes a field's value for many parents at once, returning
+// one result per parent in the same order.
+type BatchResolver func(ctx context.Context, sources []any, args any) ([]any, error)
 
-// Field knows how to compute field values of an Object
+// Field is a field of an object or interface.
 //
-// Fields are responsible for computing their value themselves.
+// It resolves through ResolveBatch when that is set, and through Resolve
+// otherwise. Inline marks a Resolve cheap enough to run without a goroutine of
+// its own, such as reading a struct field.
 type Field struct {
-	Resolve        Resolver
-	BatchResolver  BatchResolver
-	Type           Type
-	Args           map[string]Type
-	ParseArguments func(json interface{}) (interface{}, error)
-
-	// Description is the field's documentation, surfaced by introspection and
-	// printed into exported SDL.
-	Description string
-
-	// ArgDescriptions holds documentation for individual arguments, keyed by
-	// argument name.
-	ArgDescriptions map[string]string
-
-	// DeprecationReason, when non-empty, marks the field deprecated.
+	Type              Type
+	Description       string
 	DeprecationReason string
 
-	UseBatchFunc func(context.Context) bool
-	Batch        bool
-	External     bool
-	Expensive    bool
+	Args            map[string]Type
+	ArgDescriptions map[string]string
+	ParseArguments  func(json any) (any, error)
 
-	// NumParallelInvocationsFunc controls how many goroutines we'll create for a
-	// field execution (batch or non-expensive).  We pass in the number of srcs
-	// we're executing with so implementers can write custom logic.
-	NumParallelInvocationsFunc func(ctx context.Context, numNodes int) int
+	Resolve      Resolver
+	ResolveBatch BatchResolver
+	Inline       bool
 }
 
 type Schema struct {

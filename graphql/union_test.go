@@ -122,12 +122,8 @@ func TestUnionRejectsAnUnregisteredMember(t *testing.T) {
 	q := graphql.MustParse(`{ gateway { __typename } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet))
 
-	for _, execWithName := range testgraphql.GetExecutors() {
-		t.Run(execWithName.Name, func(t *testing.T) {
-			_, err := execWithName.Executor.Execute(context.Background(), built.Query, nil, q)
-			require.ErrorContains(t, err, "lightning.Implements")
-		})
-	}
+	_, err := graphql.Execute(context.Background(), built.Query, nil, q)
+	require.ErrorContains(t, err, "lightning.Implements")
 }
 
 type UnionPart1 struct {

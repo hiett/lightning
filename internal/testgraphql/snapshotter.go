@@ -2,12 +2,9 @@ package testgraphql
 
 import (
 	"context"
-	"fmt"
-	"reflect"
 	"testing"
 
 	"github.com/hiett/lightning/graphql"
-	"github.com/hiett/lightning/internal"
 	"github.com/hiett/lightning/internal/snapshotter"
 	"github.com/stretchr/testify/require"
 )
@@ -52,36 +49,12 @@ func (s *Snapshotter) SnapshotQuery(name, query string, opts ...Option) {
 	}
 	require.NoError(s.t, err)
 
-	var lastOutput interface{}
-	var lastErr error
-	runOnce := false
-	for _, executorAndName := range GetExecutors() {
-		// As in ExecutorWrapper: these snapshots were taken when __key was
-		// always emitted, so they ask for it explicitly.
-		output, err := executorAndName.Executor.Execute(graphql.WithKeys(context.Background()), s.schema.Query, nil, q)
-
-		if err != nil && opt.recordError {
-			s.Snapshot(fmt.Sprintf("%s%s", executorAndName.Name, name), struct{ Error string }{err.Error()})
-		} else {
-			require.NoError(s.t, err)
-			s.Snapshot(fmt.Sprintf("%s%s", executorAndName.Name, name), output)
-		}
-		if !runOnce {
-			lastOutput = output
-			lastErr = err
-			runOnce = true
-			continue
-		}
-		if err != nil {
-			require.NotNil(s.t, lastErr)
-			require.Equal(s.t, lastErr.Error(), err.Error())
-			continue
-		}
-		require.Nil(s.t, lastErr)
-		require.True(
-			s.t,
-			reflect.DeepEqual(internal.AsJSON(lastOutput), internal.AsJSON(output)),
-			"Snapshots for %q do no match between different executors", name,
-		)
+	output, err := graphql.Execute(graphql.WithKeys(context.Background()), s.schema.Query, nil, q)
+	name = "batchExecutor:" + name
+	if err != nil && opt.recordError {
+		s.Snapshot(name, struct{ Error string }{err.Error()})
+		return
 	}
+	require.NoError(s.t, err)
+	s.Snapshot(name, output)
 }

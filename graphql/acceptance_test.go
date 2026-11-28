@@ -279,8 +279,7 @@ func TestAcceptanceErrorsHaveMessageAndPath(t *testing.T) {
 	q := graphql.MustParse(`{ rows { check } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), built.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	_, execErr := e.Execute(context.Background(), built.Query, nil, q)
+	_, execErr := graphql.Execute(context.Background(), built.Query, nil, q)
 	require.Error(t, execErr)
 
 	encoded, err := json.Marshal(graphql.NewResponse(nil, execErr))

@@ -116,8 +116,8 @@ func WithMaxPageSize(n int32) Option {
 // Plugin returns the Relay plugin.
 func Plugin(options ...Option) *Relay {
 	r := &Relay{
-		codec:       Base64Codec{},
-		maxPageSize: 500,
+		codec:           Base64Codec{},
+		maxPageSize:     500,
 		nodes:           map[reflect.Type]*nodeType{},
 		byName:          map[string]*nodeType{},
 		connectionTypes: map[string]graphql.Type{},
@@ -293,7 +293,8 @@ func (r *Relay) BeforeBuild(b *lightning.Builder) error {
 			Type:           &graphql.NonNull{Type: idScalar()},
 			Description:    "A globally unique identifier, which node(id:) resolves back to this object.",
 			ParseArguments: noArguments,
-			Resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+			Inline:         true,
+			Resolve: func(ctx context.Context, source, _ any) (any, error) {
 				localID, err := node.localID(ctx, source)
 				if err != nil {
 					return nil, err
@@ -310,7 +311,8 @@ func (r *Relay) BeforeBuild(b *lightning.Builder) error {
 		declared.SetKeyField(&graphql.Field{
 			Type:           &graphql.NonNull{Type: lightning.ScalarType("String")},
 			ParseArguments: noArguments,
-			Resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+			Inline:         true,
+			Resolve: func(ctx context.Context, source, _ any) (any, error) {
 				return node.localID(ctx, source)
 			},
 		})
@@ -361,7 +363,8 @@ func (r *Relay) addIDToAbstractTypes(b *lightning.Builder) {
 			Type:           &graphql.NonNull{Type: idScalar()},
 			Description:    "A globally unique identifier, which node(id:) resolves back to this object.",
 			ParseArguments: noArguments,
-			Resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+			Inline:         true,
+			Resolve: func(ctx context.Context, source, _ any) (any, error) {
 				node, err := r.nodeFor(source)
 				if err != nil {
 					return nil, err

@@ -40,8 +40,7 @@ func run(t *testing.T, schema *graphql.Schema, query string) map[string]any {
 	require.NoError(t, err)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	result, err := e.Execute(context.Background(), schema.Query, nil, q)
+	result, err := graphql.Execute(context.Background(), schema.Query, nil, q)
 	require.NoError(t, err)
 
 	encoded, err := json.Marshal(result)
@@ -224,8 +223,7 @@ func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	require.NoError(t, err)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	return e.Execute(context.Background(), schema.Query, nil, q)
+	return graphql.Execute(context.Background(), schema.Query, nil, q)
 }
 
 // printSchema renders a built schema as SDL.

@@ -299,7 +299,8 @@ func (b *Builder) structFields(decl *typeDecl, goType reflect.Type, at []int) ([
 			goResult:    field.Type,
 			source:      fmt.Sprintf("%s.%s", typeName(goType), field.Name),
 			meta:        map[string]any{},
-			resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+			inline:      true,
+			resolve: func(ctx context.Context, source, _ any) (any, error) {
 				value := reflect.ValueOf(source)
 				for value.Kind() == reflect.Ptr {
 					if value.IsNil() {

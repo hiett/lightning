@@ -72,9 +72,9 @@ func (a *AbstractType[I]) Field[R any](name string, resolve func(ctx context.Con
 	decl := &fieldDecl{
 		name:     name,
 		goResult: reflect.TypeFor[R](),
-		source:   callSite(2),
+		source:   callSite(),
 		meta:     map[string]any{},
-		resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {
+		resolve: func(ctx context.Context, source, _ any) (any, error) {
 			parent, ok := source.(I)
 			if !ok {
 				return nil, nil
@@ -98,9 +98,9 @@ func (a *AbstractType[I]) FieldArgs[R, A any](name string, resolve func(ctx cont
 		name:     name,
 		goResult: reflect.TypeFor[R](),
 		goArgs:   argsType,
-		source:   callSite(2),
+		source:   callSite(),
 		meta:     map[string]any{},
-		resolve: func(ctx context.Context, source, args any, _ *graphql.SelectionSet) (any, error) {
+		resolve: func(ctx context.Context, source, args any) (any, error) {
 			parent, ok := source.(I)
 			if !ok {
 				return nil, nil

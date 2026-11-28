@@ -28,7 +28,6 @@
 package lightning
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"reflect"
@@ -199,52 +198,23 @@ type enumValue struct {
 	value       reflect.Value
 }
 
-// fieldDecl is a declared field, before it becomes a runtime field.
 type fieldDecl struct {
 	name        string
 	description string
 	deprecated  string
+	source      string
+	meta        map[string]any
 
-	// goResult is the Go type the resolver returns, from which the field's
-	// GraphQL type and its nullability are derived.
 	goResult reflect.Type
-	// goArgs is the Go struct the resolver takes as arguments, or nil.
-	goArgs reflect.Type
+	goArgs   reflect.Type
+	typeOf   func(*Builder) (graphql.Type, error)
+	nonNull  *bool
 
-	resolve graphql.Resolver
+	resolve      graphql.Resolver
+	resolveBatch graphql.BatchResolver
+	inline       bool
 
-	// nonNull overrides the nullability derived from goResult. Rarely needed:
-	// the Go type is usually right, and when it is not, the honest fix is
-	// usually to change the Go type.
-	nonNull *bool
-
-	expensive bool
-
-	// source names where the field came from, for error messages: a struct
-	// field, or the call site of a Field declaration.
-	source string
-
-	// meta carries per-field plugin data.
-	meta map[string]any
-
-	// typeOf computes the field's GraphQL type at build time, for a plugin
-	// whose generated type has no Go counterpart to read it from.
-	typeOf func(*Builder) (graphql.Type, error)
-
-	// batchResolve resolves the field for many parents at once. When it is set
-	// resolve is still set too, to the same function called with one parent, so
-	// that turning batching off needs no second implementation.
-	batchResolve graphql.BatchResolver
-	// useBatch decides per request whether to batch. Nil means always.
-	useBatch func(context.Context) bool
-	// split says how many ways to divide the field's work across goroutines.
-	split func(context.Context, int) int
-
-	// built is a ready-made runtime field, for a plugin that assembles one
-	// rather than declaring it from a Go resolver.
 	built *graphql.Field
-	// builtBy names what supplied a pre-built field, for error messages.
-	builtBy string
 }
 
 // Build turns the declarations into a schema.

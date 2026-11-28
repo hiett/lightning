@@ -73,8 +73,7 @@ func run(t *testing.T, schema *graphql.Schema, query string) map[string]any {
 	require.NoError(t, err)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	result, err := e.Execute(context.Background(), schema.Query, nil, q)
+	result, err := graphql.Execute(context.Background(), schema.Query, nil, q)
 	require.NoError(t, err)
 
 	encoded, err := json.Marshal(result)
@@ -168,14 +167,13 @@ func TestMalformedIDIsAClientError(t *testing.T) {
 	q := graphql.MustParse(`{ node(id: "not base64 at all!!") { id } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	_, err := e.Execute(context.Background(), schema.Query, nil, q)
+	_, err := graphql.Execute(context.Background(), schema.Query, nil, q)
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), "malformed global id")
 
 	q = graphql.MustParse(fmt.Sprintf(`{ node(id: %q) { id } }`, globalID(t, "Ghost", "1")), nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-	_, err = e.Execute(context.Background(), schema.Query, nil, q)
+	_, err = graphql.Execute(context.Background(), schema.Query, nil, q)
 	require.Error(t, err)
 	require.Contains(t, graphql.SanitizeError(err), `unknown node type "Ghost"`)
 }
@@ -394,8 +392,7 @@ func TestKeysTravelOnlyWhenAsked(t *testing.T) {
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
 
 	execute := func(ctx context.Context) map[string]any {
-		e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-		result, err := e.Execute(ctx, schema.Query, nil, q)
+		result, err := graphql.Execute(ctx, schema.Query, nil, q)
 		require.NoError(t, err)
 
 		encoded, err := json.Marshal(result)
@@ -421,8 +418,7 @@ func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 	require.NoError(t, err)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
 
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	return e.Execute(context.Background(), schema.Query, nil, q)
+	return graphql.Execute(context.Background(), schema.Query, nil, q)
 }
 
 // TestNodeFetchErrorReachesTheClient checks that a fetcher's error is reported

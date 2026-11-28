@@ -58,8 +58,6 @@ type conn struct {
 	makeCtx        MakeCtxFunc
 	middlewares    []MiddlewareFunc
 
-	executor ExecutorRunner
-
 	logger             GraphqlLogger
 	subscriptionLogger SubscriptionLogger
 
@@ -187,8 +185,6 @@ func (c *conn) handleSubscribe(in *inEnvelope) error {
 
 	var previous interface{}
 
-	e := c.executor
-
 	initial := true
 	c.subscriptionLogger.Subscribe(c.ctx, id, tags)
 	c.subscriptions[id] = reactive.NewRerunner(c.ctx, func(ctx context.Context) (interface{}, error) {
@@ -205,7 +201,7 @@ func (c *conn) handleSubscribe(in *inEnvelope) error {
 		middlewares = append(middlewares, c.middlewares...)
 		middlewares = append(middlewares, func(input *ComputationInput, next MiddlewareNextFunc) *ComputationOutput {
 			output := next(input)
-			output.Current, output.Error = e.Execute(input.Ctx, c.schema.Query, nil, input.ParsedQuery)
+			output.Current, output.Error = Execute(input.Ctx, c.schema.Query, nil, input.ParsedQuery)
 			return output
 		})
 
@@ -322,7 +318,6 @@ func (c *conn) handleMutate(in *inEnvelope) error {
 	}
 
 	initial := true
-	e := c.executor
 	c.subscriptions[id] = reactive.NewRerunner(c.ctx, func(ctx context.Context) (interface{}, error) {
 		// Serialize all mutates for a given connection.
 		c.mutateMu.Lock()
@@ -337,7 +332,7 @@ func (c *conn) handleMutate(in *inEnvelope) error {
 		middlewares = append(middlewares, c.middlewares...)
 		middlewares = append(middlewares, func(input *ComputationInput, next MiddlewareNextFunc) *ComputationOutput {
 			output := next(input)
-			output.Current, output.Error = e.Execute(input.Ctx, c.mutationSchema.Mutation, c.mutationSchema.Mutation, query)
+			output.Current, output.Error = Execute(input.Ctx, c.mutationSchema.Mutation, c.mutationSchema.Mutation, query)
 			return output
 		})
 
@@ -535,7 +530,6 @@ func CreateConnection(ctx context.Context, socket JSONSocket, schema *Schema, op
 		ctx:                ctx,
 		schema:             schema,
 		mutationSchema:     schema,
-		executor:           NewExecutor(NewImmediateGoroutineScheduler()),
 		subscriptions:      make(map[string]*reactive.Rerunner),
 		subscriptionLogger: &nopSubscriptionLogger{},
 		logger:             &nopGraphqlLogger{},
@@ -551,12 +545,6 @@ func CreateConnection(ctx context.Context, socket JSONSocket, schema *Schema, op
 	}
 
 	return c
-}
-
-func WithExecutor(executor ExecutorRunner) ConnectionOption {
-	return func(c *conn) {
-		c.executor = executor
-	}
 }
 
 func WithExecutionLogger(logger GraphqlLogger) ConnectionOption {

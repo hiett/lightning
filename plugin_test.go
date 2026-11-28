@@ -52,9 +52,9 @@ func (s *stamp) Field(b *lightning.Builder, typeName string, info lightning.Fiel
 	}
 
 	inner := field.Resolve
-	field.Resolve = func(ctx context.Context, source, args any, sel *graphql.SelectionSet) (any, error) {
+	field.Resolve = func(ctx context.Context, source, args any) (any, error) {
 		s.calls.Add(1)
-		result, err := inner(ctx, source, args, sel)
+		result, err := inner(ctx, source, args)
 		if text, ok := result.(string); ok {
 			return s.open + text + s.close, nil
 		}
@@ -86,7 +86,7 @@ func (s *stamp) BeforeBuild(b *lightning.Builder) error {
 		ParseArguments: func(any) (any, error) {
 			return nil, nil
 		},
-		Resolve: func(ctx context.Context, source, args any, sel *graphql.SelectionSet) (any, error) {
+		Resolve: func(ctx context.Context, source, args any) (any, error) {
 			return &PluginInfo{Note: strings.Join(names, ",")}, nil
 		},
 	})

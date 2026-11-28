@@ -134,8 +134,7 @@ func TestInt64ArgumentAcceptsStringAndNumber(t *testing.T) {
 		if err := graphql.PrepareQuery(t.Context(), built.Query, q.SelectionSet); err != nil {
 			return nil, err
 		}
-		e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-		result, err := e.Execute(t.Context(), built.Query, nil, q)
+		result, err := graphql.Execute(t.Context(), built.Query, nil, q)
 		if err != nil {
 			return nil, err
 		}
@@ -170,8 +169,7 @@ func TestIDArgument(t *testing.T) {
 	run := func(literal string) interface{} {
 		q := graphql.MustParse("{ echo(v: "+literal+") }", nil)
 		require.NoError(t, graphql.PrepareQuery(t.Context(), built.Query, q.SelectionSet))
-		e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-		result, err := e.Execute(t.Context(), built.Query, nil, q)
+		result, err := graphql.Execute(t.Context(), built.Query, nil, q)
 		require.NoError(t, err)
 		return internal.AsJSON(result).(map[string]interface{})["echo"]
 	}
@@ -206,8 +204,7 @@ func TestIntArgumentIsBounded(t *testing.T) {
 		if err := graphql.PrepareQuery(t.Context(), built.Query, q.SelectionSet); err != nil {
 			return nil, err
 		}
-		e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-		result, err := e.Execute(t.Context(), built.Query, nil, q)
+		result, err := graphql.Execute(t.Context(), built.Query, nil, q)
 		if err != nil {
 			return nil, err
 		}

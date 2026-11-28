@@ -148,8 +148,7 @@ func TestInterfaceMembershipIsExplicit(t *testing.T) {
 	// than a wrong __typename.
 	q := graphql.MustParse(`{ owner { displayName } }`, nil)
 	require.NoError(t, graphql.PrepareQuery(context.Background(), schema.Query, q.SelectionSet))
-	e := graphql.NewExecutor(graphql.NewImmediateGoroutineScheduler())
-	_, err = e.Execute(context.Background(), schema.Query, nil, q)
+	_, err = graphql.Execute(context.Background(), schema.Query, nil, q)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "lightning.Implements")
 }

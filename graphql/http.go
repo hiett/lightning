@@ -10,10 +10,6 @@ import (
 )
 
 func HTTPHandler(schema *Schema, middlewares ...MiddlewareFunc) http.Handler {
-	return HTTPHandlerWithExecutor(schema, (NewExecutor(NewImmediateGoroutineScheduler())), middlewares...)
-}
-
-func HTTPHandlerWithExecutor(schema *Schema, executor ExecutorRunner, middlewares ...MiddlewareFunc) http.Handler {
 	// The validator is built once, up front. If the schema cannot be expressed
 	// as SDL the error is reported on every request rather than swallowed,
 	// because a schema that cannot be printed cannot be consumed by a client
@@ -22,7 +18,6 @@ func HTTPHandlerWithExecutor(schema *Schema, executor ExecutorRunner, middleware
 	return &httpHandler{
 		schema:         schema,
 		middlewares:    middlewares,
-		executor:       executor,
 		validator:      validator,
 		validatorError: err,
 	}
@@ -31,7 +26,6 @@ func HTTPHandlerWithExecutor(schema *Schema, executor ExecutorRunner, middleware
 type httpHandler struct {
 	schema      *Schema
 	middlewares []MiddlewareFunc
-	executor    ExecutorRunner
 
 	validator      *Validator
 	validatorError error
@@ -97,7 +91,6 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var wg sync.WaitGroup
-	e := h.executor
 
 	wg.Add(1)
 	runner := reactive.NewRerunner(r.Context(), func(ctx context.Context) (interface{}, error) {
@@ -107,7 +100,7 @@ func (h *httpHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		middlewares = append(middlewares, h.middlewares...)
 		middlewares = append(middlewares, func(input *ComputationInput, next MiddlewareNextFunc) *ComputationOutput {
 			output := next(input)
-			output.Current, output.Error = e.Execute(input.Ctx, schema, nil, input.ParsedQuery)
+			output.Current, output.Error = Execute(input.Ctx, schema, nil, input.ParsedQuery)
 			return output
 		})
 
