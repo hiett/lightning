@@ -184,17 +184,20 @@ func checkInputType(argType graphql.Type, at, goType string) error {
 }
 
 func (b *Builder) declareInputTypes(goType reflect.Type) {
-	for goType.Kind() == reflect.Ptr || goType.Kind() == reflect.Slice {
-		if goType == bytesType {
+	for {
+		for goType.Kind() == reflect.Ptr {
+			goType = goType.Elem()
+		}
+		if b.scalarBindingFor(goType) != nil || goType == bytesType {
 			return
+		}
+		if goType.Kind() != reflect.Slice {
+			break
 		}
 		goType = goType.Elem()
 	}
 
 	if goType.Kind() != reflect.Struct || isScalarStruct(goType) {
-		return
-	}
-	if b.scalarBindingFor(goType) != nil {
 		return
 	}
 	if _, declared := b.decls[goType]; declared {
@@ -229,6 +232,17 @@ func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.V
 		}, nil
 	}
 
+	if binding := b.scalarBindingFor(goType); binding != nil {
+		return func(value any, dest reflect.Value) error {
+			out, err := binding.decode(value)
+			if err != nil {
+				return err
+			}
+			dest.Set(reflect.ValueOf(out))
+			return nil
+		}, nil
+	}
+
 	if goType == bytesType {
 		return parseBytesArg, nil
 	}
@@ -250,17 +264,6 @@ func (b *Builder) argParser(goType reflect.Type, at string) (func(any, reflect.V
 				}
 			}
 			dest.Set(out)
-			return nil
-		}, nil
-	}
-
-	if binding := b.scalarBindingFor(goType); binding != nil {
-		return func(value any, dest reflect.Value) error {
-			out, err := binding.decode(value)
-			if err != nil {
-				return err
-			}
-			dest.Set(reflect.ValueOf(out))
 			return nil
 		}, nil
 	}

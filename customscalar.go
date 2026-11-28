@@ -71,9 +71,9 @@ type ScalarBinding struct {
 	Decode func(any) (any, error)
 }
 
-// ScalarShapes lets claim bind any Go type the builder does not otherwise
-// recognise, such as every instantiation of a generic type. claim returns nil
-// to pass, and runs once per type.
+// ScalarShapes lets claim bind Go types to scalars by shape, such as every
+// instantiation of a generic type. A claimed type is a scalar even if it is a
+// slice. claim returns nil to pass, and runs once per type.
 func (b *Builder) ScalarShapes(claim func(reflect.Type) *ScalarBinding) {
 	b.scalarShapes = append(b.scalarShapes, claim)
 }

@@ -33,6 +33,10 @@ func (b *Builder) graphQLType(goType reflect.Type, at string) (graphql.Type, err
 }
 
 func (b *Builder) namedOrList(goType reflect.Type, at string) (graphql.Type, error) {
+	if binding := b.scalarBindingFor(goType); binding != nil {
+		return b.customScalarType(binding), nil
+	}
+
 	if goType == bytesType {
 		return newScalar(scalarBytes), nil
 	}
@@ -49,10 +53,6 @@ func (b *Builder) namedOrList(goType reflect.Type, at string) (graphql.Type, err
 }
 
 func (b *Builder) namedType(goType reflect.Type, at string) (graphql.Type, error) {
-	if binding := b.scalarBindingFor(goType); binding != nil {
-		return b.customScalarType(binding), nil
-	}
-
 	if decl := b.declFor(goType); decl != nil {
 		built, err := b.buildDecl(decl)
 		if err != nil {

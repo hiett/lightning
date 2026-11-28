@@ -89,6 +89,9 @@ lightning.Scalar(b, "Money",
     func(v any) (Money, error) { return ParseMoney(fmt.Sprint(v)) })
 ```
 
+A registered scalar takes precedence over slice handling, so a named slice type
+such as `type JSON json.RawMessage` can be a scalar rather than a list.
+
 ### Fields
 
 Declare fields beyond the struct's own on the type handle:
