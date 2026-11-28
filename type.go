@@ -130,7 +130,6 @@ func (b *Builder) root(op operation) *Type[Root] {
 
 	decl := b.declare(goType, kindObject)
 	decl.name = op.String()
-	decl.exposeAll = false
 	b.roots[op] = decl
 	return &Type[Root]{b: b, decl: decl}
 }

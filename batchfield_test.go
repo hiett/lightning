@@ -172,46 +172,22 @@ func TestBatchErrorsReachTheCaller(t *testing.T) {
 	require.ErrorContains(t, err, "the owner store is down")
 }
 
-// bothWays runs query against listSchema with the field declare adds.
-func bothWays(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.Field, query string) map[string]any {
+func withField(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.Field) *graphql.Schema {
 	t.Helper()
-
-	build := func(batched bool) *graphql.Schema {
-		b := listSchema(t, func(task *lightning.Type[Task]) {
-			declare(task)
-		})
-		return b.MustBuild()
-	}
-
-	return run(t, build(true), query)
-}
-
-func bothWaysErr(t *testing.T, declare func(task *lightning.Type[Task]) *lightning.Field, query string) error {
-	t.Helper()
-
-	build := func(batched bool) *graphql.Schema {
-		b := listSchema(t, func(task *lightning.Type[Task]) {
-			declare(task)
-		})
-		return b.MustBuild()
-	}
-
-	_, err := runErr(t, build(true), query)
-	require.Error(t, err)
-	return err
+	return listSchema(t, func(task *lightning.Type[Task]) { declare(task) }).MustBuild()
 }
 
 func TestBatchPanicBecomesAnError(t *testing.T) {
-	err := bothWaysErr(t, func(task *lightning.Type[Task]) *lightning.Field {
+	_, err := runErr(t, withField(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]string, error) {
 			panic("bad times")
 		})
-	}, `{ tasks { probe } }`)
+	}), `{ tasks { probe } }`)
 	require.ErrorContains(t, err, "bad times")
 }
 
 func TestBatchNullableResults(t *testing.T) {
-	got := bothWays(t, func(task *lightning.Type[Task]) *lightning.Field {
+	got := run(t, withField(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]*string, error) {
 			out := make([]*string, len(tasks))
 			for i, task := range tasks {
@@ -223,7 +199,7 @@ func TestBatchNullableResults(t *testing.T) {
 			}
 			return out, nil
 		})
-	}, `{ tasks { probe } }`)
+	}), `{ tasks { probe } }`)
 
 	tasks := got["tasks"].([]any)
 	require.Equal(t, "probed t1", tasks[0].(map[string]any)["probe"])
@@ -239,35 +215,31 @@ const (
 )
 
 func TestBatchEnumResults(t *testing.T) {
-	build := func(batched bool) *graphql.Schema {
-		b := lightning.New()
-		lightning.Enum(b, "ProbeStatus", map[string]probeStatus{"ok": probeOK, "bad": probeBad})
-		task := lightning.Object[Task](b)
-		task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]probeStatus, error) {
-			out := make([]probeStatus, len(tasks))
-			for i, task := range tasks {
-				if task.Key == "t2" {
-					out[i] = probeBad
-				}
+	b := lightning.New()
+	lightning.Enum(b, "ProbeStatus", map[string]probeStatus{"ok": probeOK, "bad": probeBad})
+	task := lightning.Object[Task](b)
+	task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]probeStatus, error) {
+		out := make([]probeStatus, len(tasks))
+		for i, task := range tasks {
+			if task.Key == "t2" {
+				out[i] = probeBad
 			}
-			return out, nil
-		})
-		b.Query().Field("tasks", func(ctx context.Context, _ *lightning.Root) ([]*Task, error) {
-			return []*Task{{Key: "t1"}, {Key: "t2"}}, nil
-		})
-		return b.MustBuild()
-	}
+		}
+		return out, nil
+	})
+	b.Query().Field("tasks", func(ctx context.Context, _ *lightning.Root) ([]*Task, error) {
+		return []*Task{{Key: "t1"}, {Key: "t2"}}, nil
+	})
+	schema := b.MustBuild()
 
-	for _, batched := range []bool{true} {
-		got := run(t, build(batched), `{ tasks { probe } }`)
-		tasks := got["tasks"].([]any)
-		require.Equal(t, "ok", tasks[0].(map[string]any)["probe"])
-		require.Equal(t, "bad", tasks[1].(map[string]any)["probe"])
-	}
+	got := run(t, schema, `{ tasks { probe } }`)
+	tasks := got["tasks"].([]any)
+	require.Equal(t, "ok", tasks[0].(map[string]any)["probe"])
+	require.Equal(t, "bad", tasks[1].(map[string]any)["probe"])
 }
 
 func TestBatchObjectAndListResults(t *testing.T) {
-	got := bothWays(t, func(task *lightning.Type[Task]) *lightning.Field {
+	got := run(t, withField(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]*Owner, error) {
 			out := make([]*Owner, len(tasks))
 			for i, task := range tasks {
@@ -275,10 +247,10 @@ func TestBatchObjectAndListResults(t *testing.T) {
 			}
 			return out, nil
 		})
-	}, `{ tasks { probe { name } } }`)
+	}), `{ tasks { probe { name } } }`)
 	require.Equal(t, "t1", got["tasks"].([]any)[0].(map[string]any)["probe"].(map[string]any)["name"])
 
-	got = bothWays(t, func(task *lightning.Type[Task]) *lightning.Field {
+	got = run(t, withField(t, func(task *lightning.Type[Task]) *lightning.Field {
 		return task.Batch("labels", func(ctx context.Context, tasks []*Task) ([][]string, error) {
 			out := make([][]string, len(tasks))
 			for i, task := range tasks {
@@ -286,28 +258,24 @@ func TestBatchObjectAndListResults(t *testing.T) {
 			}
 			return out, nil
 		})
-	}, `{ tasks { labels } }`)
+	}), `{ tasks { labels } }`)
 	require.Equal(t, []any{"t1", "One"}, got["tasks"].([]any)[0].(map[string]any)["labels"])
 }
 
 func TestBatchIsNotCalledForAnEmptyList(t *testing.T) {
-	build := func(batched bool) *graphql.Schema {
-		b := lightning.New()
-		task := lightning.Object[Task](b)
-		task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]string, error) {
-			require.Fail(t, "the resolver should not have been called")
-			return nil, nil
-		})
-		b.Query().Field("tasks", func(ctx context.Context, _ *lightning.Root) ([]*Task, error) {
-			return []*Task{}, nil
-		})
-		return b.MustBuild()
-	}
+	b := lightning.New()
+	task := lightning.Object[Task](b)
+	task.Batch("probe", func(ctx context.Context, tasks []*Task) ([]string, error) {
+		require.Fail(t, "the resolver should not have been called")
+		return nil, nil
+	})
+	b.Query().Field("tasks", func(ctx context.Context, _ *lightning.Root) ([]*Task, error) {
+		return []*Task{}, nil
+	})
+	schema := b.MustBuild()
 
-	for _, batched := range []bool{true} {
-		got := run(t, build(batched), `{ tasks { probe } }`)
-		require.Empty(t, got["tasks"])
-	}
+	got := run(t, schema, `{ tasks { probe } }`)
+	require.Empty(t, got["tasks"])
 }
 
 func TestBatchOverAValueList(t *testing.T) {

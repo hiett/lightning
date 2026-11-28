@@ -142,30 +142,6 @@ func TestUnregisteredTypeIsNamed(t *testing.T) {
 	require.Contains(t, err.Error(), "lightning.Object")
 }
 
-func TestFieldNameDerivation(t *testing.T) {
-	type Names struct {
-		Title      string
-		OwnerID    string
-		ID         string
-		HTTPServer string
-		URL        string
-	}
-
-	b := lightning.New()
-	lightning.Object[Names](b)
-	b.Query().Field("names", func(ctx context.Context, _ *lightning.Root) (*Names, error) {
-		return nil, nil
-	})
-
-	sdl, err := graphql.PrintSchema(b.MustBuild())
-	require.NoError(t, err)
-
-	for _, want := range []string{"title:", "ownerId:", "id:", "httpServer:", "url:"} {
-		require.Contains(t, sdl, want, "printed schema:\n%s", sdl)
-	}
-	require.NotContains(t, sdl, "ownerID:", "OwnerID used to become ownerID, which is neither Go's spelling nor GraphQL's")
-}
-
 func TestFieldNameSpellings(t *testing.T) {
 	type Spellings struct {
 		Title      string

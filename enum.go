@@ -1,6 +1,7 @@
 package lightning
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"sort"
@@ -81,10 +82,7 @@ func (v *EnumValue[T]) Describe(description string) *EnumValue[T] {
 
 // Deprecate marks the value deprecated.
 func (v *EnumValue[T]) Deprecate(reason string) *EnumValue[T] {
-	if reason == "" {
-		reason = DefaultDeprecationReason
-	}
-	v.decl.deprecated = reason
+	v.decl.deprecated = cmp.Or(reason, DefaultDeprecationReason)
 	return v
 }
 
