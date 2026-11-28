@@ -52,19 +52,28 @@ func Build(store *Store) *graphql.Schema {
 	team := lightning.Object[Team](b)
 	task := lightning.Object[Task](b)
 
-	relay.Node(b, store.User)
-	relay.Node(b, store.Team)
-	relay.Node(b, store.Task)
+	users := lightning.NewLoader(store.UsersByID)
+	teams := lightning.NewLoader(store.TeamsByID)
+	relay.Node(b, users)
+	relay.Node(b, teams)
+	relay.Node(b, lightning.NewLoader(store.TasksByID))
 
 	lightning.Implements(actor, user, func(u *User) Actor { return u })
 	lightning.Implements(actor, team, func(t *Team) Actor { return t })
 
-	task.Field("owner", store.Owner).Describe("Whoever the task belongs to.")
+	task.Field("owner", func(ctx context.Context, t *Task) (Actor, error) {
+		if user, err := users.Load(ctx, t.OwnerID); err != nil || user != nil {
+			return user, err
+		}
+		return teams.Load(ctx, t.OwnerID)
+	}).Describe("Whoever the task belongs to.")
 	task.Attr("status", store.Status).Describe("How far along the task is.")
 
 	// --- Query ---------------------------------------------------------------
 	q := b.Query()
-	q.Field("viewer", store.Viewer).Describe("The signed-in user. This example always signs in as Ada.")
+	q.Field("viewer", func(ctx context.Context, _ *lightning.Root) (*User, error) {
+		return users.Load(ctx, "u1")
+	}).Describe("The signed-in user. This example always signs in as Ada.")
 
 	relay.Connection(q, "tasks", func(ctx context.Context, _ *lightning.Root, _ relay.Page) ([]*Task, error) {
 		return store.Tasks(ctx)

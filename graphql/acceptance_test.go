@@ -66,12 +66,12 @@ func acceptanceSchema(t *testing.T) *graphql.Schema {
 	lightning.Implements(named, thing, func(v *AcceptanceThing) AcceptanceNamed { return v })
 	lightning.Implements(named, other, func(v *AcceptanceOther) AcceptanceNamed { return v })
 
-	relay.Node(b, func(ctx context.Context, id string) (*AcceptanceThing, error) {
+	relay.Node(b, loader(func(ctx context.Context, id string) (*AcceptanceThing, error) {
 		return &AcceptanceThing{Key: id, Name: "thing " + id}, nil
-	})
-	relay.Node(b, func(ctx context.Context, id string) (*AcceptanceOther, error) {
+	}))
+	relay.Node(b, loader(func(ctx context.Context, id string) (*AcceptanceOther, error) {
 		return &AcceptanceOther{Key: id, Name: "other " + id}, nil
-	})
+	}))
 
 	query := b.Query()
 	relay.Connection(query, "things", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*AcceptanceThing, error) {
@@ -304,4 +304,18 @@ func TestAcceptanceErrorsHaveMessageAndPath(t *testing.T) {
 	requestError, err := json.Marshal(graphql.NewRequestErrorResponse(graphql.NewClientError("nope")))
 	require.NoError(t, err)
 	require.NotContains(t, string(requestError), `"data"`)
+}
+
+func loader[T any](fetch func(context.Context, string) (T, error)) *lightning.Loader[string, T] {
+	return lightning.NewLoader(func(ctx context.Context, ids []string) (map[string]T, error) {
+		out := make(map[string]T, len(ids))
+		for _, id := range ids {
+			value, err := fetch(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = value
+		}
+		return out, nil
+	})
 }

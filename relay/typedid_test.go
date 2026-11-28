@@ -26,8 +26,8 @@ func typedIDSchema(t *testing.T) *graphql.Schema {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
 	lightning.Object[User](b)
-	relay.Node(b, fetchTask)
-	relay.Node(b, fetchUser)
+	relay.Node(b, loader(fetchTask))
+	relay.Node(b, loader(fetchUser))
 
 	b.Query().FieldArgs("taskByID", func(ctx context.Context, _ *lightning.Root, args doneArgs) (*Task, error) {
 		// args.ID.Local is the type-local identifier, already decoded and
@@ -108,7 +108,7 @@ func TestTypedIDOfANonNodeIsReported(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
 	lightning.Object[Stranger](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 	b.Query().Field("firstTask", func(ctx context.Context, _ *lightning.Root) (*Task, error) {
 		return tasks["t1"], nil
 	})
@@ -118,7 +118,7 @@ func TestTypedIDOfANonNodeIsReported(t *testing.T) {
 
 	schema := b.MustBuild()
 	err := prepareErr(t, schema, fmt.Sprintf(`{ stranger(id: %q) { name } }`, globalID(t, "Stranger", "s1")))
-	require.ErrorContains(t, err, "is not registered as a node")
+	require.ErrorContains(t, err, "is not registered with relay.Node")
 }
 
 // TestTypedIDCanBeReturned checks the other direction: a field resolving to a
@@ -126,7 +126,7 @@ func TestTypedIDOfANonNodeIsReported(t *testing.T) {
 func TestTypedIDCanBeReturned(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	task := lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 
 	task.Attr("selfID", func(t *Task) relay.ID[Task] { return relay.ID[Task]{Local: t.Key} })
 	b.Query().Field("firstTask", func(ctx context.Context, _ *lightning.Root) (*Task, error) {

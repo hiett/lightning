@@ -4,192 +4,156 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"sort"
+	"slices"
+	"strconv"
 
 	"github.com/hiett/lightning"
 	"github.com/hiett/lightning/graphql"
 )
 
-// This file builds the Node interface and the node and nodes root fields.
-
-// GID is a decoded global identifier, usable as an argument type.
-//
-// An argument declared as a GID arrives decoded: the resolver receives the type
-// name and the type-local identifier, instead of every application writing the
-// same decode by hand against a codec that then drifts from the schema's.
+// GID is a decoded global identifier of any node type.
 type GID struct {
-	// Type is the GraphQL type name the identifier names.
-	Type string
-	// Local is the type-local identifier.
+	Type  string
 	Local string
 }
 
-// String returns the local identifier, which is what a store usually wants.
 func (g GID) String() string { return g.Local }
 
-// nodeInterface finds or creates the Node interface in a built schema.
 func (r *Relay) nodeInterface(schema *graphql.Schema) *graphql.Interface {
 	query, ok := schema.Query.(*graphql.Object)
-	if !ok {
+	if !ok || query.Fields["node"] == nil {
 		return nil
 	}
-	field, ok := query.Fields["node"]
-	if !ok {
-		return nil
-	}
-	iface, _ := field.Type.(*graphql.Interface)
+	iface, _ := query.Fields["node"].Type.(*graphql.Interface)
 	return iface
 }
 
-// addRootFields adds node(id:) and nodes(ids:) to the query root.
 func (r *Relay) addRootFields(b *lightning.Builder) {
 	iface := &graphql.Interface{
-		Name:          NodeTypeName,
-		Description:   "An object with a globally unique identifier, which a client can refetch with the node field.",
-		Fields:        map[string]*graphql.Field{},
+		Name:          "Node",
+		Description:   "An object with a globally unique identifier.",
+		Fields:        map[string]*graphql.Field{"id": r.idField(r.nodeFor)},
 		PossibleTypes: map[string]*graphql.Object{},
-	}
-
-	iface.Fields["id"] = &graphql.Field{
-		Type:           &graphql.NonNull{Type: idScalar()},
-		Description:    "A globally unique identifier.",
-		ParseArguments: noArguments,
-		Inline:         true,
-		Resolve: func(ctx context.Context, source, _ any) (any, error) {
-			node, err := r.nodeFor(source)
-			if err != nil {
-				return nil, err
+		TypeResolver: func(value any) (string, any, error) {
+			if value == nil {
+				return "", nil, nil
 			}
-			localID, err := node.localID(ctx, source)
+			node, err := r.nodeFor(value)
 			if err != nil {
-				return nil, err
+				return "", nil, err
 			}
-			return r.codec.Encode(node.name, localID)
+			return node.name, value, nil
 		},
-	}
-
-	iface.TypeResolver = func(value any) (string, any, error) {
-		if value == nil {
-			return "", nil, nil
-		}
-		node, err := r.nodeFor(value)
-		if err != nil {
-			return "", nil, err
-		}
-		return node.name, value, nil
 	}
 
 	b.RootField(lightning.QueryRoot, "node", &graphql.Field{
 		Type:            iface,
-		Description:     "Looks up a single object by its global identifier.",
+		Description:     "Fetches an object by its global identifier.",
 		Args:            map[string]graphql.Type{"id": &graphql.NonNull{Type: idScalar()}},
 		ArgDescriptions: map[string]string{"id": "The object's global identifier."},
-		ParseArguments:  parseOneID,
+		ParseArguments:  parseIDs("id", false),
 		Resolve: func(ctx context.Context, _, args any) (any, error) {
-			return r.resolveOne(ctx, args.(string))
+			values, err := r.load(ctx, args.([]string))
+			if err != nil {
+				return nil, err
+			}
+			return values[0], nil
 		},
 	})
 
 	b.RootField(lightning.QueryRoot, "nodes", &graphql.Field{
 		Type:            &graphql.NonNull{Type: &graphql.List{Type: iface}},
-		Description:     "Looks up several objects by their global identifiers, in the order given.",
+		Description:     "Fetches objects by their global identifiers, in the order given.",
 		Args:            map[string]graphql.Type{"ids": &graphql.NonNull{Type: &graphql.List{Type: &graphql.NonNull{Type: idScalar()}}}},
 		ArgDescriptions: map[string]string{"ids": "The objects' global identifiers."},
-		ParseArguments:  parseIDList,
+		ParseArguments:  parseIDs("ids", true),
 		Resolve: func(ctx context.Context, _, args any) (any, error) {
-			ids := args.([]string)
-			out := make([]any, 0, len(ids))
-			for _, id := range ids {
-				value, err := r.resolveOne(ctx, id)
-				if err != nil {
-					return nil, err
-				}
-				out = append(out, value)
-			}
-			return out, nil
+			return r.load(ctx, args.([]string))
 		},
 	})
 }
 
-// nodeFor finds the registration for a resolved value's Go type.
+// load fetches the objects named by global identifiers, one load per type.
+func (r *Relay) load(ctx context.Context, globalIDs []string) ([]any, error) {
+	type group struct {
+		at  []int
+		ids []string
+	}
+	groups := map[*nodeType]*group{}
+	for i, globalID := range globalIDs {
+		typeName, localID, err := r.decode(globalID)
+		if err != nil {
+			return nil, err
+		}
+		node, ok := r.byName[typeName]
+		if !ok {
+			return nil, graphql.NewClientError("unknown node type %q", typeName)
+		}
+		if groups[node] == nil {
+			groups[node] = &group{}
+		}
+		groups[node].at = append(groups[node].at, i)
+		groups[node].ids = append(groups[node].ids, localID)
+	}
+
+	out := make([]any, len(globalIDs))
+	for node, g := range groups {
+		values, err := node.load(ctx, g.ids)
+		if err != nil {
+			return nil, err
+		}
+		for i, at := range g.at {
+			out[at] = values[i]
+		}
+	}
+	return out, nil
+}
+
 func (r *Relay) nodeFor(value any) (*nodeType, error) {
-	goType := derefType(value)
+	goType := reflect.TypeOf(value)
+	for goType != nil && goType.Kind() == reflect.Ptr {
+		goType = goType.Elem()
+	}
 	if node, ok := r.nodes[goType]; ok {
 		return node, nil
 	}
-
 	names := make([]string, 0, len(r.byName))
 	for name := range r.byName {
 		names = append(names, name)
 	}
-	sort.Strings(names)
-	return nil, fmt.Errorf("%s is not a registered node type; the node types are %v", typeName(goType), names)
+	slices.Sort(names)
+	return nil, fmt.Errorf("%s is not a registered node type; the node types are %v", goType, names)
 }
 
-// resolveOne decodes a global identifier and fetches what it names.
-func (r *Relay) resolveOne(ctx context.Context, globalID string) (any, error) {
-	typeName, localID, err := r.codec.Decode(globalID)
-	if err != nil {
-		return nil, graphql.NewClientError("%s", err.Error())
-	}
-
-	node, ok := r.byName[typeName]
-	if !ok {
-		return nil, graphql.NewClientError("unknown node type %q", typeName)
-	}
-
-	value, err := node.fetch(ctx, localID)
-	if err != nil {
-		return nil, err
-	}
-	if value == nil {
-		return nil, nil
-	}
-	return value, nil
-}
-
-func parseOneID(raw any) (any, error) {
-	args, _ := raw.(map[string]any)
-	value, ok := args["id"]
-	if !ok || value == nil {
-		return nil, fmt.Errorf("id: required argument missing")
-	}
-	id, err := asID(value)
-	if err != nil {
-		return nil, fmt.Errorf("id: %s", err)
-	}
-	for name := range args {
-		if name != "id" {
-			return nil, fmt.Errorf("unknown argument %q", name)
+func parseIDs(name string, list bool) func(any) (any, error) {
+	return func(raw any) (any, error) {
+		args, _ := raw.(map[string]any)
+		for arg := range args {
+			if arg != name {
+				return nil, fmt.Errorf("unknown argument %q", arg)
+			}
 		}
-	}
-	return id, nil
-}
+		value, ok := args[name]
+		if !ok || value == nil {
+			return nil, fmt.Errorf("%s: required argument missing", name)
+		}
 
-func parseIDList(raw any) (any, error) {
-	args, _ := raw.(map[string]any)
-	value, ok := args["ids"]
-	if !ok || value == nil {
-		return nil, fmt.Errorf("ids: required argument missing")
-	}
-	list, ok := value.([]any)
-	if !ok {
-		return nil, fmt.Errorf("ids: expected a list of IDs")
-	}
-	out := make([]string, 0, len(list))
-	for i, item := range list {
-		id, err := asID(item)
-		if err != nil {
-			return nil, fmt.Errorf("ids[%d]: %s", i, err)
+		items := []any{value}
+		if list {
+			if items, ok = value.([]any); !ok {
+				return nil, fmt.Errorf("%s: expected a list of IDs", name)
+			}
 		}
-		out = append(out, id)
-	}
-	for name := range args {
-		if name != "ids" {
-			return nil, fmt.Errorf("unknown argument %q", name)
+		ids := make([]string, len(items))
+		for i, item := range items {
+			id, err := asID(item)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %s", name, err)
+			}
+			ids[i] = id
 		}
+		return ids, nil
 	}
-	return out, nil
 }
 
 func asID(value any) (string, error) {
@@ -198,21 +162,12 @@ func asID(value any) (string, error) {
 		return typed, nil
 	case float64:
 		if typed != float64(int64(typed)) {
-			return "", fmt.Errorf("not a valid ID")
+			return "", fmt.Errorf("%v is not a valid ID", typed)
 		}
-		return fmt.Sprintf("%d", int64(typed)), nil
+		return strconv.FormatInt(int64(typed), 10), nil
 	case int64:
-		return fmt.Sprintf("%d", typed), nil
+		return strconv.FormatInt(typed, 10), nil
 	default:
-		return "", fmt.Errorf("not a valid ID")
+		return "", fmt.Errorf("%v is not a valid ID", value)
 	}
-}
-
-// derefType returns the struct type behind a value, following pointers.
-func derefType(value any) reflect.Type {
-	t := reflect.TypeOf(value)
-	for t != nil && t.Kind() == reflect.Ptr {
-		t = t.Elem()
-	}
-	return t
 }

@@ -32,7 +32,7 @@ func widgetSchema(t *testing.T, widgets ...*Widget) *graphql.Schema {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 
 	relay.Connection(b.Query(), "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Widget, error) {
 		return widgets, nil
@@ -158,7 +158,7 @@ func TestConnectionEmptyPageHasNullCursors(t *testing.T) {
 func TestConnectionTypesAreSharedAcrossFields(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 
 	q := b.Query()
 	relay.Connection(q, "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Widget, error) {
@@ -252,7 +252,7 @@ func TestGeneratedNameCollisionIsReported(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
 	lightning.Object[collidingEdge](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 
 	q := b.Query()
 	relay.Connection(q, "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Widget, error) {

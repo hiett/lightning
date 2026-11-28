@@ -180,7 +180,7 @@ func (r *Relay) edgesOf(ctx context.Context, elemType reflect.Type, items any) (
 	edges := make([]edge, 0, list.Len())
 	for i := range list.Len() {
 		value := list.Index(i).Interface()
-		localID, err := node.localID(ctx, value)
+		localID, err := node.localID(value)
 		if err != nil {
 			return nil, err
 		}

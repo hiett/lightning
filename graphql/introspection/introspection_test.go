@@ -72,7 +72,7 @@ func makeSchema() *lightning.Builder {
 	})
 
 	user := lightning.Object[User](b)
-	relay.Node(b, func(ctx context.Context, id string) (*User, error) { return nil, nil })
+	relay.Node(b, loader(func(ctx context.Context, id string) (*User, error) { return nil, nil }))
 
 	gateway := lightning.Union[Gateway](b)
 	vehicle := lightning.Object[Vehicle](b)
@@ -151,4 +151,18 @@ func (u Uuid) MarshalText() ([]byte, error) {
 
 func (u *Uuid) UnmarshalText(data []byte) error {
 	return nil
+}
+
+func loader[T any](fetch func(context.Context, string) (T, error)) *lightning.Loader[string, T] {
+	return lightning.NewLoader(func(ctx context.Context, ids []string) (map[string]T, error) {
+		out := make(map[string]T, len(ids))
+		for _, id := range ids {
+			value, err := fetch(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = value
+		}
+		return out, nil
+	})
 }

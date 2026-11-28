@@ -122,14 +122,14 @@ func TestLoadDeduplicatesKeys(t *testing.T) {
 				}
 				return "shared"
 			},
-			func(ctx context.Context, keys []string) ([]*Owner, error) {
+			lightning.NewLoader(func(ctx context.Context, keys []string) (map[string]*Owner, error) {
 				asked = append(asked, keys)
-				out := make([]*Owner, len(keys))
-				for i, key := range keys {
-					out[i] = &Owner{Name: key}
+				out := map[string]*Owner{}
+				for _, key := range keys {
+					out[key] = &Owner{Name: key}
 				}
 				return out, nil
-			})
+			}))
 	})
 
 	got := run(t, b.MustBuild(), `{ tasks { owner { name } } }`)
@@ -174,18 +174,6 @@ func TestBatchReportsAMisalignedResult(t *testing.T) {
 
 	_, err := runErr(t, b.MustBuild(), `{ tasks { owner { name } } }`)
 	require.ErrorContains(t, err, "Task.owner: the batch resolver was given 3 parents and returned 1 results")
-}
-
-// TestLoadReportsAMisalignedResult does the same for the loader's contract.
-func TestLoadReportsAMisalignedResult(t *testing.T) {
-	b := listSchema(t, func(task *lightning.Type[Task]) {
-		task.Load("owner",
-			func(t *Task) string { return t.Key },
-			func(ctx context.Context, keys []string) ([]*Owner, error) { return nil, nil })
-	})
-
-	_, err := runErr(t, b.MustBuild(), `{ tasks { owner { name } } }`)
-	require.ErrorContains(t, err, "owner: asked for 3 keys and got 0 results")
 }
 
 // TestBatchErrorsReachTheCaller checks that a failed lookup is reported rather

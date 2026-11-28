@@ -53,8 +53,8 @@ func nodeSchema(t *testing.T) *graphql.Schema {
 	lightning.Object[User](b)
 
 	// Two lines make a type a node: one to declare it, one to register it.
-	relay.Node(b, fetchTask)
-	relay.Node(b, fetchUser)
+	relay.Node(b, loader(fetchTask))
+	relay.Node(b, loader(fetchUser))
 
 	b.Query().Field("firstTask", func(ctx context.Context, _ *lightning.Root) (*Task, error) {
 		return tasks["t1"], nil
@@ -182,7 +182,7 @@ func TestMalformedIDIsAClientError(t *testing.T) {
 func TestCustomCodec(t *testing.T) {
 	b := lightning.New(relay.Plugin(relay.WithCodec(slashCodec{})))
 	lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 	b.Query().Field("firstTask", func(ctx context.Context, _ *lightning.Root) (*Task, error) {
 		return tasks["t1"], nil
 	})
@@ -216,7 +216,7 @@ func (slashCodec) Decode(globalID string) (string, string, error) {
 func TestNodeWithoutTheRelayPluginSaysSo(t *testing.T) {
 	b := lightning.New()
 	lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 	b.Query().Field("firstTask", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
 
 	_, err := b.Build()
@@ -229,9 +229,9 @@ func TestNodeWithoutTheRelayPluginSaysSo(t *testing.T) {
 func TestUndeclaredNodeTypeSaysSo(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[User](b)
-	relay.Node(b, fetchUser)
+	relay.Node(b, loader(fetchUser))
 	// Task is registered as a node but never declared.
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 	b.Query().Field("viewer", func(ctx context.Context, _ *lightning.Root) (*User, error) { return nil, nil })
 
 	_, err := b.Build()
@@ -249,7 +249,7 @@ func TestConnection(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 
 	relay.Connection(b.Query(), "tasks", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Task, error) {
 		return all, nil
@@ -296,7 +296,7 @@ func TestCursorsAreInsertionStable(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 	relay.Connection(b.Query(), "tasks", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Task, error) {
 		return all, nil
 	})
@@ -329,7 +329,7 @@ func TestConnectionWithArguments(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 
 	relay.ConnectionArgs(b.Query(), "tasks", func(ctx context.Context, _ *lightning.Root, p relay.Page, args struct {
 		Done *bool `description:"Only tasks in this state."`
@@ -364,7 +364,7 @@ func TestConnectionWithArguments(t *testing.T) {
 func TestEmptyConnectionHasNullCursors(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
-	relay.Node(b, fetchTask)
+	relay.Node(b, loader(fetchTask))
 	relay.Connection(b.Query(), "tasks", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Task, error) {
 		return nil, nil
 	})
@@ -426,9 +426,9 @@ func runErr(t *testing.T, schema *graphql.Schema, query string) (any, error) {
 func TestNodeFetchErrorReachesTheClient(t *testing.T) {
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Task](b)
-	relay.Node(b, func(ctx context.Context, id string) (*Task, error) {
+	relay.Node(b, loader(func(ctx context.Context, id string) (*Task, error) {
 		return nil, fmt.Errorf("database on fire")
-	})
+	}))
 	b.Query().Field("firstTask", func(ctx context.Context, _ *lightning.Root) (*Task, error) {
 		return tasks["t1"], nil
 	})
@@ -486,51 +486,76 @@ func TestNodeRegistrationMistakesAreBuildErrors(t *testing.T) {
 		b := lightning.New(relay.Plugin())
 		task := lightning.Object[Task](b)
 		task.Attr("id", func(t *Task) string { return t.Key })
-		relay.Node(b, fetchTask)
+		relay.Node(b, loader(fetchTask))
 		b.Query().Field("first", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
 
 		_, err := b.Build()
-		require.ErrorContains(t, err, "already declares an id field")
+		require.ErrorContains(t, err, "already has an id field")
 	})
 
 	t.Run("an id struct field", func(t *testing.T) {
 		b := lightning.New(relay.Plugin())
 		lightning.Object[Identified](b)
-		relay.Node(b, func(ctx context.Context, id string) (*Identified, error) { return nil, nil })
+		relay.Node(b, loader(func(ctx context.Context, id string) (*Identified, error) { return nil, nil }))
 		b.Query().Field("first", func(ctx context.Context, _ *lightning.Root) (*Identified, error) { return nil, nil })
 
 		_, err := b.Build()
-		require.ErrorContains(t, err, "already declares an id field")
+		require.ErrorContains(t, err, "already has an id field")
 	})
 
 	t.Run("the Node name taken by an object", func(t *testing.T) {
 		b := lightning.New(relay.Plugin())
 		lightning.Object[Task](b).Name("Node")
-		relay.Node(b, fetchTask)
+		relay.Node(b, loader(fetchTask))
 		b.Query().Field("first", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
 
 		_, err := b.Build()
-		require.ErrorContains(t, err, "reserved for the Relay Node interface")
-	})
-
-	t.Run("a nil fetcher", func(t *testing.T) {
-		b := lightning.New(relay.Plugin())
-		lightning.Object[Task](b)
-		relay.NodeFunc(b, func(t *Task) string { return t.Key }, nil)
-		b.Query().Field("first", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
-
-		_, err := b.Build()
-		require.ErrorContains(t, err, "needs both a local id function and a fetcher")
+		require.ErrorContains(t, err, "reserved for the Node interface")
 	})
 
 	t.Run("registered twice", func(t *testing.T) {
 		b := lightning.New(relay.Plugin())
 		lightning.Object[Task](b)
-		relay.Node(b, fetchTask)
-		relay.Node(b, fetchTask)
+		relay.Node(b, loader(fetchTask))
+		relay.Node(b, loader(fetchTask))
 		b.Query().Field("first", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
 
 		_, err := b.Build()
 		require.ErrorContains(t, err, "registered twice")
 	})
+}
+
+func loader[T any](fetch func(context.Context, string) (T, error)) *lightning.Loader[string, T] {
+	return lightning.NewLoader(func(ctx context.Context, ids []string) (map[string]T, error) {
+		out := make(map[string]T, len(ids))
+		for _, id := range ids {
+			value, err := fetch(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			out[id] = value
+		}
+		return out, nil
+	})
+}
+
+func TestNodesLoadsEachTypeInOneCall(t *testing.T) {
+	var calls [][]string
+	b := lightning.New(relay.Plugin())
+	lightning.Object[Task](b)
+	relay.Node(b, lightning.NewLoader(func(ctx context.Context, ids []string) (map[string]*Task, error) {
+		calls = append(calls, ids)
+		out := map[string]*Task{}
+		for _, id := range ids {
+			out[id] = &Task{Key: id}
+		}
+		return out, nil
+	}))
+	b.Query().Field("first", func(ctx context.Context, _ *lightning.Root) (*Task, error) { return nil, nil })
+
+	query := fmt.Sprintf(`{ nodes(ids: [%q, %q, %q]) { id } }`, globalID(t, "Task", "t1"), globalID(t, "Task", "t2"), globalID(t, "Task", "t1"))
+	got := run(t, b.MustBuild(), query)
+
+	require.Len(t, got["nodes"], 3)
+	require.Equal(t, [][]string{{"t1", "t2"}}, calls)
 }

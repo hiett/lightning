@@ -25,39 +25,18 @@ func (t *Type[T]) BatchArgs[R, A any](name string, resolve func(ctx context.Cont
 	})
 }
 
-// Load declares a field fetched by key: key reads one off each parent, and load
-// fetches each distinct key once.
+// Load declares a field fetched through a loader. key reads each parent's key,
+// and every parent's key is loaded in one call.
 //
-//	task.Load("owner", func(t *Task) string { return t.OwnerID }, store.UsersByID)
-func (t *Type[T]) Load[K comparable, R any](name string, key func(parent *T) K, load func(ctx context.Context, keys []K) ([]R, error)) *Field {
+//	users := lightning.NewLoader(store.UsersByID)
+//	task.Load("owner", func(t *Task) string { return t.OwnerID }, users)
+func (t *Type[T]) Load[K comparable, R any](name string, key func(parent *T) K, loader *Loader[K, R]) *Field {
 	return declareBatch(t, name, nil, func(ctx context.Context, parents []*T, _ any) ([]R, error) {
-		var keys []K
-		at := make([]int, len(parents))
-		seen := map[K]int{}
+		keys := make([]K, len(parents))
 		for i, parent := range parents {
-			k := key(parent)
-			pos, ok := seen[k]
-			if !ok {
-				pos = len(keys)
-				seen[k] = pos
-				keys = append(keys, k)
-			}
-			at[i] = pos
+			keys[i] = key(parent)
 		}
-
-		loaded, err := load(ctx, keys)
-		if err != nil {
-			return nil, err
-		}
-		if len(loaded) != len(keys) {
-			return nil, fmt.Errorf("%s: asked for %d keys and got %d results", name, len(keys), len(loaded))
-		}
-
-		out := make([]R, len(parents))
-		for i, pos := range at {
-			out[i] = loaded[pos]
-		}
-		return out, nil
+		return loader.LoadMany(ctx, keys)
 	})
 }
 

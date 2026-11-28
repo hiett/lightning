@@ -100,7 +100,7 @@ func TestPaginationWindows(t *testing.T) {
 func TestPageSizeIsCapped(t *testing.T) {
 	b := lightning.New(relay.Plugin(relay.WithMaxPageSize(3)))
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 	relay.Connection(b.Query(), "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Widget, error) {
 		return fiveWidgets(), nil
 	})
@@ -138,7 +138,7 @@ func TestConnectionOverAnUndeclaredTypeIsReported(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 	relay.Connection(b.Query(), "things", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Undeclared, error) {
 		return nil, nil
 	})
@@ -157,7 +157,7 @@ func TestConnectionArgsReachTheResolver(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 	relay.ConnectionArgs(b.Query(), "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page, args Filter) ([]*Widget, error) {
 		var kept []*Widget
 		for _, w := range fiveWidgets() {
@@ -191,7 +191,7 @@ func TestConnectionArgumentNameClashIsReported(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 	relay.ConnectionArgs(b.Query(), "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page, args ClashArgs) ([]*Widget, error) {
 		return nil, nil
 	})
@@ -233,7 +233,7 @@ func TestManualConnectionArgs(t *testing.T) {
 
 	b := lightning.New(relay.Plugin())
 	lightning.Object[Widget](b)
-	relay.Node(b, fetchWidget)
+	relay.Node(b, loader(fetchWidget))
 	relay.ManualConnectionArgs(b.Query(), "widgets", func(ctx context.Context, _ *lightning.Root, p relay.Page, args Filter) ([]*Widget, relay.PageResult, error) {
 		got = args
 		return fiveWidgets()[:1], relay.PageResult{TotalCount: 42, HasNextPage: true}, nil

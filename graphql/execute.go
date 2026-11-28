@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"runtime/debug"
 	"sync"
+
+	"github.com/hiett/lightning/internal/request"
 )
 
 // Execute runs a prepared query against root.
@@ -25,9 +27,10 @@ func Execute(ctx context.Context, root Type, source any, query *Query) (any, err
 		return nil, err
 	}
 
+	ctx, batch := request.With(ctx)
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	e := &executor{cancel: cancel}
+	e := &executor{cancel: cancel, batch: batch}
 
 	top := e.root()
 	writers := make(map[string]*outputNode, len(selections))
@@ -74,6 +77,7 @@ func Execute(ctx context.Context, root Type, source any, query *Query) (any, err
 
 type executor struct {
 	wg     sync.WaitGroup
+	batch  *request.Batch
 	once   sync.Once
 	err    error
 	cancel context.CancelCauseFunc
@@ -96,10 +100,12 @@ func (e *executor) fail(err error) {
 }
 
 func (e *executor) spawn(units ...*unit) {
+	e.wg.Add(len(units))
+	e.batch.Start(len(units))
 	for _, u := range units {
-		e.wg.Add(1)
 		go func() {
 			defer e.wg.Done()
+			defer e.batch.Done()
 			e.spawn(e.resolve(u)...)
 		}()
 	}

@@ -257,7 +257,7 @@
               "possibleTypes": null
             },
             {
-              "description": "An object with a globally unique identifier, which a client can refetch with the node field.",
+              "description": "An object with a globally unique identifier.",
               "enumValues": null,
               "fields": [
                 {
@@ -406,7 +406,7 @@
                     }
                   ],
                   "deprecationReason": null,
-                  "description": "Looks up a single object by its global identifier.",
+                  "description": "Fetches an object by its global identifier.",
                   "isDeprecated": false,
                   "name": "node",
                   "type": {
@@ -441,7 +441,7 @@
                     }
                   ],
                   "deprecationReason": null,
-                  "description": "Looks up several objects by their global identifiers, in the order given.",
+                  "description": "Fetches objects by their global identifiers, in the order given.",
                   "isDeprecated": false,
                   "name": "nodes",
                   "type": {
@@ -897,7 +897,7 @@
                 {
                   "args": [],
                   "deprecationReason": null,
-                  "description": "A globally unique identifier, which node(id:) resolves back to this object.",
+                  "description": "A globally unique identifier.",
                   "isDeprecated": false,
                   "name": "id",
                   "type": {

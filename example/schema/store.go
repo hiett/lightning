@@ -176,71 +176,35 @@ func (s *Store) Tasks(ctx context.Context) ([]*Task, error) {
 	return tasks, nil
 }
 
-// Task returns one task, or nil if there is no such task.
-func (s *Store) Task(ctx context.Context, id string) (*Task, error) {
-	s.depend(ctx, taskKey(id))
+// TasksByID returns the tasks with the given ids.
+func (s *Store) TasksByID(ctx context.Context, ids []string) (map[string]*Task, error) {
+	return byID(s, ctx, ids, s.tasks, taskKey), nil
+}
 
+// UsersByID returns the users with the given ids.
+func (s *Store) UsersByID(ctx context.Context, ids []string) (map[string]*User, error) {
+	return byID(s, ctx, ids, s.users, userKey), nil
+}
+
+// TeamsByID returns the teams with the given ids.
+func (s *Store) TeamsByID(ctx context.Context, ids []string) (map[string]*Team, error) {
+	return byID(s, ctx, ids, s.teams, teamKey), nil
+}
+
+func byID[T any](s *Store, ctx context.Context, ids []string, table map[string]*T, key func(string) string) map[string]*T {
+	for _, id := range ids {
+		s.depend(ctx, key(id))
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-
-	task, ok := s.tasks[id]
-	if !ok {
-		return nil, nil
+	out := make(map[string]*T, len(ids))
+	for _, id := range ids {
+		if row, ok := table[id]; ok {
+			copied := *row
+			out[id] = &copied
+		}
 	}
-	copied := *task
-	return &copied, nil
-}
-
-// User returns one user, or nil.
-func (s *Store) User(ctx context.Context, id string) (*User, error) {
-	s.depend(ctx, userKey(id))
-
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	user, ok := s.users[id]
-	if !ok {
-		return nil, nil
-	}
-	copied := *user
-	return &copied, nil
-}
-
-// Team returns one team, or nil.
-func (s *Store) Team(ctx context.Context, id string) (*Team, error) {
-	s.depend(ctx, teamKey(id))
-
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	team, ok := s.teams[id]
-	if !ok {
-		return nil, nil
-	}
-	copied := *team
-	return &copied, nil
-}
-
-// Viewer returns the signed-in user. This example always signs in as Ada.
-func (s *Store) Viewer(ctx context.Context, _ *lightning.Root) (*User, error) {
-	return s.User(ctx, "u1")
-}
-
-// Owner returns whoever a task belongs to, as an Actor.
-//
-// The resolver returns the interface value itself: there is no wrapper struct
-// to build, and returning something that is not an Actor would not compile.
-func (s *Store) Owner(ctx context.Context, task *Task) (Actor, error) {
-	if user, err := s.User(ctx, task.OwnerID); err != nil {
-		return nil, err
-	} else if user != nil {
-		return user, nil
-	}
-	team, err := s.Team(ctx, task.OwnerID)
-	if err != nil || team == nil {
-		return nil, err
-	}
-	return team, nil
+	return out
 }
 
 // Status reports how far along a task is.
