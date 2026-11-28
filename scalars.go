@@ -2,6 +2,7 @@ package lightning
 
 import (
 	"fmt"
+	"math"
 	"reflect"
 	"strconv"
 	"time"
@@ -64,17 +65,13 @@ var scalarDescriptions = map[string]string{
 var scalars = map[reflect.Type]string{
 	reflect.TypeOf(bool(false)): scalarBoolean,
 
-	// A GraphQL Int is a 32-bit signed integer, so only Go types that fit in
-	// one map to it.
+	reflect.TypeOf(int(0)):    scalarInt,
 	reflect.TypeOf(int8(0)):   scalarInt,
 	reflect.TypeOf(int16(0)):  scalarInt,
 	reflect.TypeOf(int32(0)):  scalarInt,
 	reflect.TypeOf(uint8(0)):  scalarInt,
 	reflect.TypeOf(uint16(0)): scalarInt,
 
-	// Everything wider goes to Int64. Go's int is 64 bits on every platform
-	// this library targets, so it belongs here rather than in Int.
-	reflect.TypeOf(int(0)):    scalarInt64,
 	reflect.TypeOf(int64(0)):  scalarInt64,
 	reflect.TypeOf(uint(0)):   scalarInt64,
 	reflect.TypeOf(uint32(0)): scalarInt64,
@@ -122,6 +119,7 @@ func isScalarKind(k reflect.Kind) bool {
 // scalarUnwrappers converts a Go value into the shape a scalar has on the wire.
 // A scalar with no entry here is written as encoding/json writes it.
 var scalarUnwrappers = map[string]func(any) (any, error){
+	scalarInt:   unwrapInt,
 	scalarInt64: unwrapInt64,
 	scalarID:    unwrapID,
 }
@@ -149,6 +147,18 @@ func deref(source any) (reflect.Value, bool) {
 		return reflect.Value{}, true
 	}
 	return v, false
+}
+
+// unwrapInt refuses a Go int too large for GraphQL's 32-bit Int.
+func unwrapInt(source any) (any, error) {
+	v, isNil := deref(source)
+	if isNil {
+		return nil, nil
+	}
+	if v.CanInt() && (v.Int() < math.MinInt32 || v.Int() > math.MaxInt32) {
+		return nil, fmt.Errorf("%d does not fit in a GraphQL Int; use int64 for the Int64 scalar", v.Int())
+	}
+	return v.Interface(), nil
 }
 
 // unwrapInt64 renders a wide integer as a decimal string.

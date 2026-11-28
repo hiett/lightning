@@ -64,7 +64,7 @@ func scalarArgParser(goType reflect.Type) (func(any, reflect.Value) error, bool)
 			return nil
 		}, true
 
-	case reflect.Int, reflect.Int64:
+	case reflect.Int64:
 		return func(value any, dest reflect.Value) error {
 			v, err := parseInt64Arg(value)
 			if err != nil {
@@ -74,8 +74,8 @@ func scalarArgParser(goType reflect.Type) (func(any, reflect.Value) error, bool)
 			return nil
 		}, true
 
-	case reflect.Int8, reflect.Int16, reflect.Int32:
-		bits := goType.Bits()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32:
+		bits := min(goType.Bits(), 32)
 		return func(value any, dest reflect.Value) error {
 			v, err := parseBoundedInt(value, bits)
 			if err != nil {

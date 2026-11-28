@@ -69,7 +69,7 @@ func TestStandardScalarNames(t *testing.T) {
 		"small":   "Int!",
 		"tiny":    "Int!",
 		"wide":    "Int64!",
-		"plain":   "Int64!",
+		"plain":   "Int!",
 		"unsig":   "Int64!",
 		"float":   "Float!",
 		"float32": "Float!",
@@ -110,7 +110,7 @@ func TestInt64SerialisesWithoutLoss(t *testing.T) {
 	require.Equal(t, float64(-7), bag["small"], "an Int stays a JSON number")
 	require.Equal(t, float64(3), bag["tiny"])
 	require.Equal(t, "9223372036854775807", bag["wide"], "int64 max must survive exactly")
-	require.Equal(t, "42", bag["plain"])
+	require.Equal(t, float64(42), bag["plain"], "an int is an Int")
 	require.Equal(t, "18446744073709551615", bag["unsig"], "uint64 max must survive exactly")
 	require.Equal(t, 1.5, bag["float"])
 	require.Equal(t, "abc", bag["ident"])
@@ -230,4 +230,16 @@ func TestIntArgumentIsBounded(t *testing.T) {
 	got, err = run(t, "unsigned", "255")
 	require.NoError(t, err)
 	require.Equal(t, float64(255), got)
+}
+
+func TestAnIntTooLargeForIntIsAnError(t *testing.T) {
+	b := lightning.New()
+	b.Query().Attr("big", func(*lightning.Root) int { return math.MaxInt32 + 1 })
+	built := b.MustBuild()
+
+	q := graphql.MustParse(`{ big }`, nil)
+	require.NoError(t, graphql.PrepareQuery(t.Context(), built.Query, q.SelectionSet))
+	_, err := graphql.Execute(t.Context(), built.Query, nil, q)
+
+	require.ErrorContains(t, err, "does not fit in a GraphQL Int")
 }
