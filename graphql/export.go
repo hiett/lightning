@@ -7,9 +7,6 @@ import (
 	"path/filepath"
 )
 
-// This file exports a schema as a file on disk, so that generating
-// schema.graphql can be a build step in a consuming project.
-
 // WriteSchema writes a schema as SDL to w.
 func WriteSchema(w io.Writer, schema *Schema) error {
 	sdl, err := PrintSchema(schema)
@@ -24,22 +21,6 @@ func WriteSchema(w io.Writer, schema *Schema) error {
 
 // WriteSchemaFile writes a schema as SDL to path, creating any missing parent
 // directories.
-//
-// It is meant to be called from a tiny main package in the consuming project,
-// wired up with go:generate, so that the schema file a client's tooling reads
-// is regenerated from the Go schema rather than maintained by hand:
-//
-//	//go:generate go run ./cmd/schema
-//
-//	func main() {
-//	    if err := graphql.WriteSchemaFile(myschema.Build(), "schema.graphql"); err != nil {
-//	        log.Fatal(err)
-//	    }
-//	}
-//
-// The file is written atomically — rendered to a temporary file in the same
-// directory and renamed — so a build step that fails leaves the previous schema
-// in place rather than a truncated one.
 func WriteSchemaFile(schema *Schema, path string) error {
 	sdl, err := PrintSchema(schema)
 	if err != nil {

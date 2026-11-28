@@ -5,196 +5,94 @@ import (
 	"fmt"
 )
 
-// Type represents a GraphQL type, and should be either an Object, a Scalar,
-// or a List
+// Type is a GraphQL type: a *Scalar, *Enum, *Object, *Interface, *Union,
+// *InputObject, *List or *NonNull.
 type Type interface {
 	String() string
-
-	// isType() is a no-op used to tag the known values of Type, to prevent
-	// arbitrary interface{} from implementing Type
 	isType()
 }
 
-// Scalar is a leaf value.  A custom "Unwrapper" can be attached to the scalar
-// so it can have a custom unwrapping (if nil we will use the default unwrapper).
+// Scalar is a leaf type. Unwrapper, if set, converts a resolved Go value into
+// what is written to the response.
 type Scalar struct {
 	Type        string
 	Description string
-	Unwrapper   func(interface{}) (interface{}, error)
+	Unwrapper   func(any) (any, error)
 }
 
-func (s *Scalar) isType() {}
-
-func (s *Scalar) String() string {
-	return s.Type
-}
-
-// Enum is a leaf value
+// Enum is a set of named values. ReverseMap maps each Go value to its name.
 type Enum struct {
-	Type        string
-	Description string
-	Values      []string
-	ReverseMap  map[interface{}]string
-
-	// Descriptions holds documentation for individual enum values, keyed by
-	// value name.
-	Descriptions map[string]string
-
-	// DeprecationReasons marks individual enum values deprecated, keyed by
-	// value name.
+	Type               string
+	Description        string
+	Values             []string
+	ReverseMap         map[any]string
+	Descriptions       map[string]string
 	DeprecationReasons map[string]string
 }
 
-func (e *Enum) isType() {}
-
-func (e *Enum) String() string {
-	return e.Type
-}
-
-func (e *Enum) enumValues() []string {
-	return e.Values
-}
-
-// Object is a value with several fields
+// Object is a type with fields.
 type Object struct {
 	Name        string
 	Description string
 	Fields      map[string]*Field
-
-	// Interfaces holds every interface this object declares it implements,
-	// keyed by interface name.
-	Interfaces map[string]*Interface
-
-	// Unions holds every union this object is a member of, keyed by union
-	// name. A fragment may name a union the enclosing object belongs to, so
-	// matching a type condition needs to know about them.
-	Unions map[string]*Union
+	Interfaces  map[string]*Interface
+	Unions      map[string]*Union
 }
 
-func (o *Object) isType() {}
-
-func (o *Object) String() string {
-	return o.Name
+// Interface is a set of fields its PossibleTypes all have. TypeResolver
+// reports which possible type a value is, and the value to resolve it as; an
+// empty name means null.
+type Interface struct {
+	Name          string
+	Description   string
+	Fields        map[string]*Field
+	PossibleTypes map[string]*Object
+	TypeResolver  func(value any) (name string, concrete any, err error)
 }
 
-// List is a collection of other values
+// Union is one of several object types, chosen by TypeResolver.
+type Union struct {
+	Name         string
+	Description  string
+	Types        map[string]*Object
+	TypeResolver func(value any) (name string, concrete any, err error)
+}
+
+// InputObject is a structured argument.
+type InputObject struct {
+	Name              string
+	Description       string
+	InputFields       map[string]Type
+	FieldDescriptions map[string]string
+}
+
+// List is a list of Type.
 type List struct {
 	Type Type
 }
 
-func (l *List) isType() {}
-
-func (l *List) String() string {
-	return fmt.Sprintf("[%s]", l.Type)
-}
-
-type InputObject struct {
-	Name        string
-	Description string
-	InputFields map[string]Type
-
-	// FieldDescriptions holds documentation for individual input fields, keyed
-	// by field name.
-	FieldDescriptions map[string]string
-}
-
-func (io *InputObject) isType() {}
-
-func (io *InputObject) String() string {
-	return io.Name
-}
-
-// NonNull is a non-nullable other value
+// NonNull is a Type that is never null.
 type NonNull struct {
 	Type Type
 }
 
-func (n *NonNull) isType() {}
+func (s *Scalar) String() string       { return s.Type }
+func (e *Enum) String() string         { return e.Type }
+func (o *Object) String() string       { return o.Name }
+func (i *Interface) String() string    { return i.Name }
+func (u *Union) String() string        { return u.Name }
+func (io *InputObject) String() string { return io.Name }
+func (l *List) String() string         { return fmt.Sprintf("[%s]", l.Type) }
+func (n *NonNull) String() string      { return fmt.Sprintf("%s!", n.Type) }
 
-func (n *NonNull) String() string {
-	return fmt.Sprintf("%s!", n.Type)
-}
-
-// Interface is an abstract type: a set of fields that several object types
-// each promise to provide.
-//
-// A value of an interface type is always a value of one of its PossibleTypes;
-// which one is decided at execution time by the interface's TypeResolver.
-type Interface struct {
-	Name        string
-	Description string
-	Fields      map[string]*Field
-
-	// PossibleTypes holds every object type that implements this interface,
-	// keyed by type name.
-	PossibleTypes map[string]*Object
-
-	// TypeResolver inspects a value flowing through a field of this interface
-	// type and reports which of PossibleTypes it carries, along with the value
-	// to resolve for that type. An empty name means the value is absent, and is
-	// written as null.
-	TypeResolver func(value interface{}) (name string, concrete interface{}, err error)
-}
-
-// Implements reports whether an object type implements the named interface.
-func (o *Object) Implements(name string) bool {
-	_, ok := o.Interfaces[name]
-	return ok
-}
-
-// fragmentApplies reports whether a fragment with the given type condition
-// applies to a value of object type o.
-//
-// A fragment with no type condition applies to whatever encloses it; otherwise
-// the condition must name the object itself, an interface it implements, or a
-// union it belongs to.
-func fragmentApplies(on string, o *Object) bool {
-	if on == "" || o == nil {
-		return true
-	}
-	if on == o.Name {
-		return true
-	}
-	if o.Implements(on) {
-		return true
-	}
-	_, member := o.Unions[on]
-	return member
-}
-
-func (i *Interface) isType() {}
-
-func (i *Interface) String() string {
-	return i.Name
-}
-
-// Union is a option between multiple types
-type Union struct {
-	Name        string
-	Description string
-	Types       map[string]*Object
-
-	// TypeResolver inspects a value flowing through a field of this union type
-	// and reports which of Types it carries, along with the value to resolve
-	// for that type. An empty name means the value is absent.
-	TypeResolver func(value interface{}) (name string, concrete interface{}, err error)
-}
-
-func (*Union) isType() {}
-
-func (u *Union) String() string {
-	return u.Name
-}
-
-// Verify *Scalar, *Object, *List, *InputObject, and *NonNull implement Type
-var _ Type = &Scalar{}
-var _ Type = &Object{}
-var _ Type = &List{}
-var _ Type = &InputObject{}
-var _ Type = &NonNull{}
-var _ Type = &Enum{}
-var _ Type = &Union{}
-var _ Type = &Interface{}
+func (*Scalar) isType()      {}
+func (*Enum) isType()        {}
+func (*Object) isType()      {}
+func (*Interface) isType()   {}
+func (*Union) isType()       {}
+func (*InputObject) isType() {}
+func (*List) isType()        {}
+func (*NonNull) isType()     {}
 
 // A Resolver computes a field's value for one parent.
 type Resolver func(ctx context.Context, source, args any) (any, error)
@@ -220,4 +118,15 @@ type Field struct {
 	Resolve      Resolver
 	ResolveBatch BatchResolver
 	Inline       bool
+}
+
+// fragmentApplies reports whether a fragment on the named type applies to an
+// object of type o.
+func fragmentApplies(on string, o *Object) bool {
+	if on == "" || o == nil || on == o.Name {
+		return true
+	}
+	_, isInterface := o.Interfaces[on]
+	_, isUnion := o.Unions[on]
+	return isInterface || isUnion
 }

@@ -1,3 +1,5 @@
+// Package graphql executes GraphQL against a schema and serves it over HTTP.
+// Schemas are built with the lightning package; this package runs them.
 package graphql
 
 import (

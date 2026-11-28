@@ -1,3 +1,4 @@
+// Package introspection answers __schema and __type queries.
 package introspection
 
 import (
@@ -15,9 +16,6 @@ type introspection struct {
 	subscription graphql.Type
 }
 
-// text turns a documentation string into the nullable String the specification
-// types these fields as: an element with no description has none, rather than
-// having an empty one.
 func text(value string) *string {
 	if value == "" {
 		return nil
@@ -25,45 +23,22 @@ func text(value string) *string {
 	return &value
 }
 
-type DirectiveLocation string
+type directiveLocation string
 
-const (
-	QUERY               DirectiveLocation = "QUERY"
-	MUTATION                              = "MUTATION"
-	FIELD                                 = "FIELD"
-	FRAGMENT_DEFINITION                   = "FRAGMENT_DEFINITION"
-	FRAGMENT_SPREAD                       = "FRAGMENT_SPREAD"
-	INLINE_FRAGMENT                       = "INLINE_FRAGMENT"
-	SUBSCRIPTION                          = "SUBSCRIPTION"
-	FIELD_DEFINITION                      = "FIELD_DEFINITION"
-	ENUM_VALUE                            = "ENUM_VALUE"
-)
+type typeKind string
 
-type TypeKind string
-
-const (
-	SCALAR       TypeKind = "SCALAR"
-	OBJECT                = "OBJECT"
-	INTERFACE             = "INTERFACE"
-	UNION                 = "UNION"
-	ENUM                  = "ENUM"
-	INPUT_OBJECT          = "INPUT_OBJECT"
-	LIST                  = "LIST"
-	NON_NULL              = "NON_NULL"
-)
-
-type InputValue struct {
+type inputValue struct {
 	Name         string
 	Description  *string
-	Type         Type
+	Type         typeRef
 	DefaultValue *string
 }
 
 func (s *introspection) registerInputValue(b *lightning.Builder) {
-	lightning.Object[InputValue](b).Name("__InputValue")
+	lightning.Object[inputValue](b).Name("__InputValue")
 }
 
-type EnumValue struct {
+type enumValue struct {
 	Name              string
 	Description       *string
 	IsDeprecated      bool
@@ -71,112 +46,112 @@ type EnumValue struct {
 }
 
 func (s *introspection) registerEnumValue(b *lightning.Builder) {
-	lightning.Object[EnumValue](b).Name("__EnumValue")
+	lightning.Object[enumValue](b).Name("__EnumValue")
 }
 
-type Directive struct {
+type directive struct {
 	Name        string
 	Description *string
-	Locations   []DirectiveLocation
-	Args        []InputValue
+	Locations   []directiveLocation
+	Args        []inputValue
 }
 
 func (s *introspection) registerDirective(b *lightning.Builder) {
-	lightning.Object[Directive](b).Name("__Directive")
+	lightning.Object[directive](b).Name("__Directive")
 }
 
-type Schema struct {
-	Types            []Type
-	QueryType        Type
-	MutationType     *Type
-	SubscriptionType *Type
-	Directives       []Directive
+type schema struct {
+	Types            []typeRef
+	QueryType        typeRef
+	MutationType     *typeRef
+	SubscriptionType *typeRef
+	Directives       []directive
 }
 
 func (s *introspection) registerSchema(b *lightning.Builder) {
-	lightning.Object[Schema](b).Name("__Schema")
+	lightning.Object[schema](b).Name("__Schema")
 }
 
-type Type struct {
+type typeRef struct {
 	Inner graphql.Type `graphql:"-"`
 }
 
-var IncludeDirective = Directive{
+var includeDirective = directive{
 	Description: text("Directs the executor to include this field or fragment only when the `if` argument is true."),
-	Locations: []DirectiveLocation{
-		FIELD,
-		FRAGMENT_SPREAD,
-		INLINE_FRAGMENT,
+	Locations: []directiveLocation{
+		"FIELD",
+		"FRAGMENT_SPREAD",
+		"INLINE_FRAGMENT",
 	},
 	Name: "include",
-	Args: []InputValue{
-		InputValue{
+	Args: []inputValue{
+		inputValue{
 			Name:        "if",
-			Type:        Type{Inner: &graphql.NonNull{Type: &graphql.Scalar{Type: "Boolean"}}},
+			Type:        typeRef{Inner: &graphql.NonNull{Type: &graphql.Scalar{Type: "Boolean"}}},
 			Description: text("Included when true."),
 		},
 	},
 }
 
-var SkipDirective = Directive{
+var skipDirective = directive{
 	Description: text("Directs the executor to skip this field or fragment only when the `if` argument is true."),
-	Locations: []DirectiveLocation{
-		FIELD,
-		FRAGMENT_SPREAD,
-		INLINE_FRAGMENT,
+	Locations: []directiveLocation{
+		"FIELD",
+		"FRAGMENT_SPREAD",
+		"INLINE_FRAGMENT",
 	},
 	Name: "skip",
-	Args: []InputValue{
-		InputValue{
+	Args: []inputValue{
+		inputValue{
 			Name:        "if",
-			Type:        Type{Inner: &graphql.NonNull{Type: &graphql.Scalar{Type: "Boolean"}}},
+			Type:        typeRef{Inner: &graphql.NonNull{Type: &graphql.Scalar{Type: "Boolean"}}},
 			Description: text("Skipped when true."),
 		},
 	},
 }
 
-var DeprecatedDirective = Directive{
+var deprecatedDirective = directive{
 	Description: text("Marks an element of a GraphQL schema as no longer supported."),
-	Locations: []DirectiveLocation{
-		FIELD_DEFINITION,
-		ENUM_VALUE,
+	Locations: []directiveLocation{
+		"FIELD_DEFINITION",
+		"ENUM_VALUE",
 	},
 	Name: "deprecated",
-	Args: []InputValue{
+	Args: []inputValue{
 		{
 			Name:        "reason",
-			Type:        Type{Inner: &graphql.Scalar{Type: "String"}},
+			Type:        typeRef{Inner: &graphql.Scalar{Type: "String"}},
 			Description: text("Explains why this element was deprecated."),
 		},
 	},
 }
 
 func (s *introspection) registerType(b *lightning.Builder) {
-	object := lightning.Object[Type](b).Name("__Type")
-	object.Attr("kind", func(t *Type) TypeKind {
+	object := lightning.Object[typeRef](b).Name("__Type")
+	object.Attr("kind", func(t *typeRef) typeKind {
 		switch t.Inner.(type) {
 		case *graphql.Object:
-			return OBJECT
+			return "OBJECT"
 		case *graphql.Interface:
-			return INTERFACE
+			return "INTERFACE"
 		case *graphql.Union:
-			return UNION
+			return "UNION"
 		case *graphql.Scalar:
-			return SCALAR
+			return "SCALAR"
 		case *graphql.Enum:
-			return ENUM
+			return "ENUM"
 		case *graphql.List:
-			return LIST
+			return "LIST"
 		case *graphql.InputObject:
-			return INPUT_OBJECT
+			return "INPUT_OBJECT"
 		case *graphql.NonNull:
-			return NON_NULL
+			return "NON_NULL"
 		default:
 			return ""
 		}
 	})
 
-	object.Attr("name", func(t *Type) *string {
+	object.Attr("name", func(t *typeRef) *string {
 		switch t := t.Inner.(type) {
 		case *graphql.Object:
 			return &t.Name
@@ -195,7 +170,7 @@ func (s *introspection) registerType(b *lightning.Builder) {
 		}
 	})
 
-	object.Attr("description", func(t *Type) *string {
+	object.Attr("description", func(t *typeRef) *string {
 		switch t := t.Inner.(type) {
 		case *graphql.Object:
 			return text(t.Description)
@@ -214,23 +189,20 @@ func (s *introspection) registerType(b *lightning.Builder) {
 		}
 	})
 
-	object.Attr("interfaces", func(t *Type) *[]Type {
+	object.Attr("interfaces", func(t *typeRef) *[]typeRef {
 		object, ok := t.Inner.(*graphql.Object)
 		if !ok {
-			// The specification types this as a nullable list, and null is what
-			// it means: a scalar does not have an empty set of interfaces, it
-			// has no answer to the question.
 			return nil
 		}
-		types := make([]Type, 0, len(object.Interfaces))
+		types := make([]typeRef, 0, len(object.Interfaces))
 		for _, iface := range object.Interfaces {
-			types = append(types, Type{Inner: iface})
+			types = append(types, typeRef{Inner: iface})
 		}
 		sortTypes(types)
 		return &types
 	})
 
-	object.Attr("possibleTypes", func(t *Type) *[]Type {
+	object.Attr("possibleTypes", func(t *typeRef) *[]typeRef {
 		var objects map[string]*graphql.Object
 		switch t := t.Inner.(type) {
 		case *graphql.Union:
@@ -241,26 +213,26 @@ func (s *introspection) registerType(b *lightning.Builder) {
 			return nil
 		}
 
-		types := make([]Type, 0, len(objects))
+		types := make([]typeRef, 0, len(objects))
 		for _, typ := range objects {
-			types = append(types, Type{Inner: typ})
+			types = append(types, typeRef{Inner: typ})
 		}
 		sortTypes(types)
 		return &types
 	})
 
-	object.Attr("inputFields", func(t *Type) *[]InputValue {
+	object.Attr("inputFields", func(t *typeRef) *[]inputValue {
 		input, ok := t.Inner.(*graphql.InputObject)
 		if !ok {
 			return nil
 		}
 
-		fields := make([]InputValue, 0, len(input.InputFields))
+		fields := make([]inputValue, 0, len(input.InputFields))
 		for name, f := range input.InputFields {
-			fields = append(fields, InputValue{
+			fields = append(fields, inputValue{
 				Name:        name,
 				Description: text(input.FieldDescriptions[name]),
-				Type:        Type{Inner: f},
+				Type:        typeRef{Inner: f},
 			})
 		}
 
@@ -268,7 +240,7 @@ func (s *introspection) registerType(b *lightning.Builder) {
 		return &fields
 	})
 
-	object.FieldArgs("fields", func(_ context.Context, t *Type, args includeDeprecatedArgs) (*[]field, error) {
+	object.FieldArgs("fields", func(_ context.Context, t *typeRef, args includeDeprecatedArgs) (*[]field, error) {
 		var source map[string]*graphql.Field
 		switch t := t.Inner.(type) {
 		case *graphql.Object:
@@ -287,12 +259,12 @@ func (s *introspection) registerType(b *lightning.Builder) {
 				continue
 			}
 
-			args := make([]InputValue, 0, len(f.Args))
+			args := make([]inputValue, 0, len(f.Args))
 			for argName, a := range f.Args {
-				args = append(args, InputValue{
+				args = append(args, inputValue{
 					Name:        argName,
 					Description: text(f.ArgDescriptions[argName]),
-					Type:        Type{Inner: a},
+					Type:        typeRef{Inner: a},
 				})
 			}
 			sort.Slice(args, func(i, j int) bool { return args[i].Name < args[j].Name })
@@ -300,7 +272,7 @@ func (s *introspection) registerType(b *lightning.Builder) {
 			fields = append(fields, field{
 				Name:              name,
 				Description:       text(f.Description),
-				Type:              Type{Inner: f.Type},
+				Type:              typeRef{Inner: f.Type},
 				Args:              args,
 				IsDeprecated:      f.DeprecationReason != "",
 				DeprecationReason: text(f.DeprecationReason),
@@ -311,18 +283,18 @@ func (s *introspection) registerType(b *lightning.Builder) {
 		return &fields, nil
 	})
 
-	object.Attr("ofType", func(t *Type) *Type {
+	object.Attr("ofType", func(t *typeRef) *typeRef {
 		switch t := t.Inner.(type) {
 		case *graphql.List:
-			return &Type{Inner: t.Type}
+			return &typeRef{Inner: t.Type}
 		case *graphql.NonNull:
-			return &Type{Inner: t.Type}
+			return &typeRef{Inner: t.Type}
 		default:
 			return nil
 		}
 	})
 
-	object.FieldArgs("enumValues", func(_ context.Context, t *Type, args includeDeprecatedArgs) (*[]EnumValue, error) {
+	object.FieldArgs("enumValues", func(_ context.Context, t *typeRef, args includeDeprecatedArgs) (*[]enumValue, error) {
 		enum, ok := t.Inner.(*graphql.Enum)
 		if !ok {
 			return nil, nil
@@ -330,13 +302,13 @@ func (s *introspection) registerType(b *lightning.Builder) {
 
 		includeDeprecated := args.IncludeDeprecated != nil && *args.IncludeDeprecated
 
-		enumVals := make([]EnumValue, 0, len(enum.Values))
+		enumVals := make([]enumValue, 0, len(enum.Values))
 		for _, name := range enum.Values {
 			reason := enum.DeprecationReasons[name]
 			if reason != "" && !includeDeprecated {
 				continue
 			}
-			enumVals = append(enumVals, EnumValue{
+			enumVals = append(enumVals, enumValue{
 				Name:              name,
 				Description:       text(enum.Descriptions[name]),
 				IsDeprecated:      reason != "",
@@ -348,13 +320,10 @@ func (s *introspection) registerType(b *lightning.Builder) {
 	})
 }
 
-// sortTypes orders a type list by name so introspection output is stable.
-func sortTypes(types []Type) {
+func sortTypes(types []typeRef) {
 	sort.Slice(types, func(i, j int) bool { return types[i].Inner.String() < types[j].Inner.String() })
 }
 
-// includeDeprecatedArgs is the argument both __Type.fields and
-// __Type.enumValues take, spelled once.
 type includeDeprecatedArgs struct {
 	IncludeDeprecated *bool
 }
@@ -362,8 +331,8 @@ type includeDeprecatedArgs struct {
 type field struct {
 	Name              string
 	Description       *string
-	Args              []InputValue
-	Type              Type
+	Args              []inputValue
+	Type              typeRef
 	IsDeprecated      bool
 	DeprecationReason *string
 }
@@ -447,33 +416,33 @@ func collectTypes(typ graphql.Type, types map[string]graphql.Type) {
 func (s *introspection) registerQuery(b *lightning.Builder) {
 	object := b.Query()
 
-	object.Attr("__schema", func(_ *lightning.Root) *Schema {
-		var types []Type
+	object.Attr("__schema", func(_ *lightning.Root) *schema {
+		var types []typeRef
 
 		for _, typ := range s.types {
-			types = append(types, Type{Inner: typ})
+			types = append(types, typeRef{Inner: typ})
 		}
 		sort.Slice(types, func(i, j int) bool { return types[i].Inner.String() < types[j].Inner.String() })
 
-		schema := &Schema{
+		schema := &schema{
 			Types:        types,
-			QueryType:    Type{Inner: s.query},
-			MutationType: &Type{Inner: s.mutation},
-			Directives: []Directive{
-				IncludeDirective,
-				SkipDirective,
-				DeprecatedDirective,
+			QueryType:    typeRef{Inner: s.query},
+			MutationType: &typeRef{Inner: s.mutation},
+			Directives: []directive{
+				includeDirective,
+				skipDirective,
+				deprecatedDirective,
 			},
 		}
 		if s.subscription != nil {
-			schema.SubscriptionType = &Type{Inner: s.subscription}
+			schema.SubscriptionType = &typeRef{Inner: s.subscription}
 		}
 		return schema
 	})
 
-	object.FieldArgs("__type", func(_ context.Context, _ *lightning.Root, args typeArgs) (*Type, error) {
+	object.FieldArgs("__type", func(_ context.Context, _ *lightning.Root, args typeArgs) (*typeRef, error) {
 		if typ, ok := s.types[args.Name]; ok {
-			return &Type{Inner: typ}, nil
+			return &typeRef{Inner: typ}, nil
 		}
 		return nil, nil
 	})
@@ -481,7 +450,6 @@ func (s *introspection) registerQuery(b *lightning.Builder) {
 
 func (s *introspection) registerMutation(b *lightning.Builder) {}
 
-// typeArgs names the type __type(name:) is asked about.
 type typeArgs struct {
 	Name string
 }

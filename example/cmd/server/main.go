@@ -24,7 +24,7 @@ func main() {
 
 	http.Handle("/graphql", cors(graphql.Handler(built)))
 	http.Handle("/graphql/live", live.Handler(built, live.WithOriginCheck(anyOrigin)))
-	http.Handle("/", graphiql.HandlerForEndpoint("/graphql"))
+	http.Handle("/", graphiql.Handler("/graphql"))
 
 	log.Printf("listening on %s", *addr)
 	log.Fatal(http.ListenAndServe(*addr, nil))

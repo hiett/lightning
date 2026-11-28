@@ -10,15 +10,6 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 )
 
-// This file renders a runtime *Schema as GraphQL SDL, and loads that SDL into a
-// gqlparser *ast.Schema.
-//
-// The SDL text is the artifact relay-compiler and other schema-driven tooling
-// consume; the *ast.Schema is what query validation runs against. Both come
-// from the same printer so the two can never disagree.
-
-// builtinScalars are provided by gqlparser's prelude and must not be
-// re-declared in printed SDL.
 var builtinScalars = map[string]bool{
 	"String":  true,
 	"Int":     true,
@@ -27,17 +18,11 @@ var builtinScalars = map[string]bool{
 	"ID":      true,
 }
 
-// isReservedName reports whether a schema member is part of the introspection
-// system, which is built in rather than printed.
 func isReservedName(name string) bool {
 	return strings.HasPrefix(name, "__")
 }
 
 // PrintSchema renders a schema as GraphQL SDL.
-//
-// Output is deterministic: types, fields, arguments and enum values are each
-// emitted in sorted order, so the result can be committed to a repository and
-// diffed.
 func PrintSchema(schema *Schema) (string, error) {
 	p := &sdlPrinter{types: map[string]Type{}, anonymousNames: map[*InputObject]string{}}
 
@@ -54,12 +39,6 @@ func PrintSchema(schema *Schema) (string, error) {
 	return p.print(schema)
 }
 
-// ASTSchema renders a schema as SDL and loads it with gqlparser, producing the
-// schema representation the query validator needs.
-//
-// Loading is itself a check on the schema: a runtime schema that cannot produce
-// a legal SDL document is reported here rather than failing lazily during
-// execution.
 func buildASTSchema(schema *Schema) (*ast.Schema, error) {
 	sdl, err := PrintSchema(schema)
 	if err != nil {
@@ -74,26 +53,10 @@ func buildASTSchema(schema *Schema) (*ast.Schema, error) {
 }
 
 type sdlPrinter struct {
-	// types holds every named type reachable from the schema roots, keyed by
-	// its GraphQL name.
-	types map[string]Type
-	// anonymousNames holds the synthetic name assigned to each unnamed input
-	// object, keyed by the object itself.
-	//
-	// The name is kept here rather than written onto the InputObject because a
-	// printer must not modify the schema it is printing: doing so made
-	// PrintSchema's output depend on how many times it had been called, and
-	// two concurrent calls a data race.
+	types          map[string]Type
 	anonymousNames map[*InputObject]string
 }
 
-// record registers a named type, reporting a conflict if a different type
-// already holds that name.
-//
-// A GraphQL schema has one namespace, and two types cannot share a name. Simply
-// keeping the first and dropping the second loses every type reachable only
-// through the loser, and which one wins is decided by Go map iteration order —
-// so the exported schema would be wrong, silently, and differently on each run.
 func (p *sdlPrinter) record(name string, typ Type) (bool, error) {
 	existing, seen := p.types[name]
 	if !seen {
@@ -106,12 +69,6 @@ func (p *sdlPrinter) record(name string, typ Type) (bool, error) {
 	return false, fmt.Errorf("two different types are both named %s (%T and %T); a GraphQL schema has one namespace for type names", name, existing, typ)
 }
 
-// sameLeafType reports whether two distinct values describe the same leaf type.
-//
-// Scalars and enums are built fresh wherever they are used — every String field
-// has its own *Scalar — so for them the name is the type, and pointer identity
-// says nothing. Composite types are not like that: two *Object values sharing a
-// name really are a conflict.
 func sameLeafType(a, b Type) bool {
 	switch a := a.(type) {
 	case *Scalar:
@@ -139,8 +96,6 @@ func sameLeafType(a, b Type) bool {
 	}
 }
 
-// typeName returns the GraphQL name of a named type, assigning one to an
-// anonymous input object if necessary.
 func (p *sdlPrinter) typeName(typ Type) (string, error) {
 	switch typ := typ.(type) {
 	case *Scalar:
@@ -163,13 +118,6 @@ func (p *sdlPrinter) typeName(typ Type) (string, error) {
 	}
 }
 
-// anonymousName names an input object the schema builder left unnamed, which
-// happens when a nested argument is an anonymous Go struct.
-//
-// The name is derived from the object's own field names, so it is the same on
-// every run and in every process — an exported schema has to be stable enough
-// to commit and diff — and two anonymous inputs of the same shape, which are
-// the same type, get the same name.
 func (p *sdlPrinter) anonymousName(typ *InputObject) string {
 	if name, ok := p.anonymousNames[typ]; ok {
 		return name
@@ -191,7 +139,6 @@ func (p *sdlPrinter) anonymousName(typ *InputObject) string {
 	return name
 }
 
-// collect walks the schema recording every named type it can reach.
 func (p *sdlPrinter) collect(typ Type) error {
 	switch typ := typ.(type) {
 	case nil:
@@ -313,7 +260,6 @@ func (p *sdlPrinter) collect(typ Type) error {
 	}
 }
 
-// ref renders a type reference, for example "[Foo!]!".
 func (p *sdlPrinter) ref(typ Type) (string, error) {
 	switch typ := typ.(type) {
 	case *NonNull:
@@ -348,8 +294,6 @@ func (p *sdlPrinter) print(schema *Schema) (string, error) {
 	sort.Strings(names)
 
 	for _, name := range names {
-		// A root type that carries no fields is not printed; printRoots has
-		// already left it out of the schema block.
 		if rootNames[name] && !p.hasFields(p.types[name]) {
 			continue
 		}
@@ -361,7 +305,6 @@ func (p *sdlPrinter) print(schema *Schema) (string, error) {
 	return b.String(), nil
 }
 
-// printRoots writes the schema block and reports which type names are roots.
 func (p *sdlPrinter) printRoots(b *strings.Builder, schema *Schema) (map[string]bool, error) {
 	roots := map[string]bool{}
 
@@ -383,10 +326,6 @@ func (p *sdlPrinter) printRoots(b *strings.Builder, schema *Schema) (map[string]
 		}
 		roots[name] = true
 
-		// A root operation type with no fields is not a legal GraphQL object,
-		// and an operation the server cannot serve should not be advertised.
-		// The schema builder always creates a Mutation object, even when
-		// nothing was declared on it.
 		if !p.hasFields(root.typ) {
 			continue
 		}
@@ -407,7 +346,6 @@ func (p *sdlPrinter) printRoots(b *strings.Builder, schema *Schema) (map[string]
 	return roots, nil
 }
 
-// hasFields reports whether an object type has at least one printable field.
 func (p *sdlPrinter) hasFields(typ Type) bool {
 	object, ok := typ.(*Object)
 	if !ok {
@@ -547,8 +485,6 @@ func (p *sdlPrinter) printFields(b *strings.Builder, fields map[string]*Field) e
 	return nil
 }
 
-// printArgs renders a field's argument list. Documented arguments force the
-// multi-line form, because a description cannot sit inside a one-line list.
 func (p *sdlPrinter) printArgs(field *Field) (string, error) {
 	args := field.Args
 	if len(args) == 0 {
@@ -595,7 +531,6 @@ func (p *sdlPrinter) printArgs(field *Field) (string, error) {
 	return b.String(), nil
 }
 
-// deprecationSuffix renders the @deprecated directive for a non-empty reason.
 func deprecationSuffix(reason string) string {
 	if reason == "" {
 		return ""
@@ -607,15 +542,11 @@ func scalarDescription(s *Scalar) string {
 	return s.Description
 }
 
-// writeDescription writes a description as a block string, if there is one.
 func writeDescription(b *strings.Builder, indent, description string) {
 	if description == "" {
 		return
 	}
 
-	// A description holding a block-string terminator would close the string
-	// early and leave the rest of the text to be lexed as schema syntax. The
-	// specification's escape for it inside a block string is \""".
 	description = strings.ReplaceAll(description, `"""`, `\"""`)
 
 	b.WriteString(indent)
@@ -631,7 +562,6 @@ func writeDescription(b *strings.Builder, indent, description string) {
 	b.WriteString("\n")
 }
 
-// quoteGraphQLString renders a Go string as a GraphQL string literal.
 func quoteGraphQLString(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -655,8 +585,6 @@ func quoteGraphQLString(s string) string {
 	return b.String()
 }
 
-// isValidEnumValue reports whether name is legal as an enum value: a Name that
-// is not one of the three literals the specification excludes.
 func isValidEnumValue(name string) bool {
 	switch name {
 	case "true", "false", "null":
@@ -665,8 +593,6 @@ func isValidEnumValue(name string) bool {
 	return isValidGraphQLName(name)
 }
 
-// isValidGraphQLName reports whether name matches the specification's Name
-// production, /[_A-Za-z][_0-9A-Za-z]*/.
 func isValidGraphQLName(name string) bool {
 	if name == "" {
 		return false

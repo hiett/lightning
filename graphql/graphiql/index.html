@@ -17,7 +17,7 @@
     <script crossorigin src="https://unpkg.com/graphiql@3.7.1/graphiql.min.js"></script>
     <script>
       // ENDPOINT is rewritten server-side by the Go handler.
-      var ENDPOINT = '__LIGHTNING_GRAPHQL_ENDPOINT__';
+      var ENDPOINT = __LIGHTNING_GRAPHQL_ENDPOINT__;
 
       async function fetcher(graphQLParams, opts) {
         const response = await fetch(ENDPOINT, {

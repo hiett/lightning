@@ -1,35 +1,21 @@
-// Package graphiql serves the GraphiQL in-browser IDE as a development tool.
-//
-// The page itself is embedded in the binary with go:embed; the GraphiQL
-// assets are loaded from a CDN, so there is no JavaScript build step.
+// Package graphiql serves the GraphiQL IDE, loading its assets from a CDN.
 package graphiql
 
 import (
 	_ "embed"
+	"encoding/json"
 	"net/http"
 	"strings"
 )
 
 //go:embed index.html
-var indexHTML string
+var page string
 
-// DefaultEndpoint is the GraphQL endpoint GraphiQL talks to when none is given.
-const DefaultEndpoint = "/graphql"
-
-const endpointPlaceholder = "__LIGHTNING_GRAPHQL_ENDPOINT__"
-
-// Handler serves GraphiQL pointed at DefaultEndpoint.
-func Handler() http.Handler {
-	return HandlerForEndpoint(DefaultEndpoint)
-}
-
-// HandlerForEndpoint serves GraphiQL pointed at the given GraphQL endpoint
-// path, for example "/api/graphql".
-func HandlerForEndpoint(endpoint string) http.Handler {
-	if endpoint == "" {
-		endpoint = DefaultEndpoint
-	}
-	page := []byte(strings.Replace(indexHTML, endpointPlaceholder, jsStringEscape(endpoint), 1))
+// Handler serves GraphiQL pointed at the GraphQL endpoint path, such as
+// "/graphql".
+func Handler(endpoint string) http.Handler {
+	quoted, _ := json.Marshal(endpoint)
+	html := []byte(strings.Replace(page, "__LIGHTNING_GRAPHQL_ENDPOINT__", string(quoted), 1))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -38,23 +24,8 @@ func HandlerForEndpoint(endpoint string) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(http.StatusOK)
 		if r.Method == http.MethodGet {
-			w.Write(page)
+			w.Write(html)
 		}
 	})
-}
-
-// jsStringEscape escapes the characters that could break out of the single
-// quoted JavaScript string literal the endpoint is substituted into.
-func jsStringEscape(s string) string {
-	return strings.NewReplacer(
-		`\`, `\\`,
-		`'`, `\'`,
-		"\n", `\n`,
-		"\r", `\r`,
-		`<`, `<`,
-		`>`, `>`,
-		`&`, `&`,
-	).Replace(s)
 }
