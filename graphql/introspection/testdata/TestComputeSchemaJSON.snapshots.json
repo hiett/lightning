@@ -296,7 +296,7 @@
                 {
                   "args": [],
                   "deprecationReason": null,
-                  "description": "The cursor of the last item in this page, or null if it is empty.",
+                  "description": "The cursor of the last item in this page.",
                   "isDeprecated": false,
                   "name": "endCursor",
                   "type": {
@@ -340,31 +340,7 @@
                 {
                   "args": [],
                   "deprecationReason": null,
-                  "description": "The cursor each page of the whole list starts at, for page-number pagination. An extension; Relay ignores it.",
-                  "isDeprecated": false,
-                  "name": "pages",
-                  "type": {
-                    "kind": "NON_NULL",
-                    "name": null,
-                    "ofType": {
-                      "kind": "LIST",
-                      "name": null,
-                      "ofType": {
-                        "kind": "NON_NULL",
-                        "name": null,
-                        "ofType": {
-                          "kind": "SCALAR",
-                          "name": "String",
-                          "ofType": null
-                        }
-                      }
-                    }
-                  }
-                },
-                {
-                  "args": [],
-                  "deprecationReason": null,
-                  "description": "The cursor of the first item in this page, or null if it is empty.",
+                  "description": "The cursor of the first item in this page.",
                   "isDeprecated": false,
                   "name": "startCursor",
                   "type": {
@@ -992,13 +968,13 @@
               "possibleTypes": null
             },
             {
-              "description": "A paginated list of user, following the Relay Cursor Connections specification.",
+              "description": "A paginated list of user.",
               "enumValues": null,
               "fields": [
                 {
                   "args": [],
                   "deprecationReason": null,
-                  "description": "The items in this page, each with its cursor.",
+                  "description": "The items in this page.",
                   "isDeprecated": false,
                   "name": "edges",
                   "type": {
@@ -1038,7 +1014,7 @@
                 {
                   "args": [],
                   "deprecationReason": null,
-                  "description": "How many items the whole list holds. An extension; Relay ignores it.",
+                  "description": "How many items the whole list holds.",
                   "isDeprecated": false,
                   "name": "totalCount",
                   "type": {

@@ -160,25 +160,6 @@ func TestUnregisteredTypeIsNamed(t *testing.T) {
 	require.Contains(t, err.Error(), "lightning.Object")
 }
 
-// TestMisspelledTagIsReported checks that a tag that documents nothing is an
-// error rather than silence.
-func TestMisspelledTagIsReported(t *testing.T) {
-	type Typo struct {
-		Name string `describe:"this key is wrong"`
-	}
-
-	b := lightning.New()
-	lightning.Object[Typo](b)
-	b.Query().Field("typo", func(ctx context.Context, _ *lightning.Root) (*Typo, error) {
-		return nil, nil
-	})
-
-	_, err := b.Build()
-	require.Error(t, err)
-	require.Contains(t, err.Error(), `"describe"`)
-	require.Contains(t, err.Error(), `did you mean "description"`)
-}
-
 // TestFieldNameDerivation checks the acronym rule that replaces the old
 // lower-the-first-letter mangling.
 func TestFieldNameDerivation(t *testing.T) {

@@ -233,32 +233,6 @@ func TestConnectionHasNextPageWithBothCursors(t *testing.T) {
 		"widget 5 follows widget 4, so there is another page")
 }
 
-// TestConnectionSortAndFilterMisuse checks what happens when a client asks a
-// connection to order or search by something it cannot.
-//
-// Where the old library answered a bad sortBy with a plain Go error, which
-// sanitises to "Internal server error" and tells a client nothing, there is now
-// nothing to get wrong: a type with no sortable field has no sortBy argument,
-// so the mistake is caught by validation before anything runs.
-func TestConnectionSortAndFilterMisuse(t *testing.T) {
-	built := widgetSchema(t, &Widget{Key: "1", Name: "one"})
-
-	v, err := graphql.NewValidator(built)
-	require.NoError(t, err)
-
-	_, err = v.Parse(`{ widgets(sortBy: "name") { totalCount } }`, nil, "")
-	require.ErrorContains(t, err, "sortBy")
-
-	_, err = v.Parse(`{ widgets(filterText: "one") { totalCount } }`, nil, "")
-	require.ErrorContains(t, err, "filterText")
-
-	// And where a type does declare sortable fields, a name that is not one of
-	// them is a client error whose message survives sanitisation.
-	_, err = runErr(t, plainNotes(t), `{ notes(sortBy: "nope") { totalCount } }`)
-	require.Error(t, err)
-	require.Contains(t, graphql.SanitizeError(err), `Note cannot be sorted by "nope"`)
-}
-
 // collidingEdge is a hand-written type whose name is the one a connection over
 // Widget generates.
 type collidingEdge struct {

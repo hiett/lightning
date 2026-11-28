@@ -2,8 +2,6 @@ package relay_test
 
 import (
 	"context"
-	"encoding/base64"
-	"fmt"
 	"testing"
 
 	"github.com/hiett/lightning"
@@ -150,98 +148,6 @@ func TestConnectionOverAnUndeclaredTypeIsReported(t *testing.T) {
 	require.ErrorContains(t, err, "lightning.Object")
 }
 
-// Measured is a node whose sortable fields cover every kind of value a sort has
-// to be able to order.
-type Measured struct {
-	lightning.Meta `graphql:"Measured"`
-
-	Key      string  `graphql:"-"`
-	Name     string  `sortable:"true"`
-	Count    int64   `sortable:"true"`
-	Size     float64 `sortable:"true"`
-	Done     bool    `sortable:"true"`
-	Nickname *string `sortable:"true"`
-}
-
-func (m *Measured) NodeID() string { return m.Key }
-
-// TestSortHandlesEveryOrderableKind checks each Go kind a sortable field can
-// have, including a pointer that is sometimes nil.
-func TestSortHandlesEveryOrderableKind(t *testing.T) {
-	nick := func(s string) *string { return &s }
-	all := []*Measured{
-		{Key: "a", Name: "gamma", Count: 2, Size: 2.5, Done: true, Nickname: nick("z")},
-		{Key: "b", Name: "alpha", Count: 3, Size: 0.5, Done: false, Nickname: nil},
-		{Key: "c", Name: "beta", Count: 1, Size: 1.5, Done: false, Nickname: nick("a")},
-	}
-
-	b := lightning.New(relay.Plugin())
-	lightning.Object[Measured](b)
-	relay.Node(b, func(ctx context.Context, id string) (*Measured, error) { return nil, nil })
-	relay.Connection(b.Query(), "measured", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Measured, error) {
-		return all, nil
-	})
-	built := b.MustBuild()
-
-	keys := func(query string) []string {
-		t.Helper()
-		conn := run(t, built, query)["measured"].(map[string]any)
-		var out []string
-		for _, e := range conn["edges"].([]any) {
-			cursor := e.(map[string]any)["cursor"].(string)
-			decoded, err := base64.StdEncoding.DecodeString(cursor)
-			require.NoError(t, err)
-			out = append(out, string(decoded))
-		}
-		return out
-	}
-
-	for _, tc := range []struct {
-		field string
-		asc   []string
-		desc  []string
-	}{
-		{field: "name", asc: []string{"b", "c", "a"}, desc: []string{"a", "c", "b"}},
-		{field: "count", asc: []string{"c", "a", "b"}, desc: []string{"b", "a", "c"}},
-		{field: "size", asc: []string{"b", "c", "a"}, desc: []string{"a", "c", "b"}},
-		// Descending is not the ascending order reversed: b and c are both
-		// false, and a stable sort leaves equal items in the order they came.
-		{field: "done", asc: []string{"b", "c", "a"}, desc: []string{"a", "b", "c"}},
-		// A nil pointer orders before anything present.
-		{field: "nickname", asc: []string{"b", "c", "a"}, desc: []string{"a", "c", "b"}},
-	} {
-		t.Run(tc.field, func(t *testing.T) {
-			require.Equal(t, tc.asc, keys(fmt.Sprintf(`{ measured(sortBy: %q) { edges { cursor } } }`, tc.field)))
-			require.Equal(t, tc.desc, keys(fmt.Sprintf(`{ measured(sortBy: %q, sortOrder: desc) { edges { cursor } } }`, tc.field)))
-		})
-	}
-}
-
-// TestSortIsStable checks that items the sort cannot tell apart keep the order
-// the resolver gave them, which is what lets a cursor into a sorted list mean
-// the same thing twice.
-func TestSortIsStable(t *testing.T) {
-	all := []*Measured{
-		{Key: "a", Count: 1}, {Key: "b", Count: 1}, {Key: "c", Count: 1}, {Key: "d", Count: 0},
-	}
-
-	b := lightning.New(relay.Plugin())
-	lightning.Object[Measured](b)
-	relay.Node(b, func(ctx context.Context, id string) (*Measured, error) { return nil, nil })
-	relay.Connection(b.Query(), "measured", func(ctx context.Context, _ *lightning.Root, p relay.Page) ([]*Measured, error) {
-		return all, nil
-	})
-
-	conn := run(t, b.MustBuild(), `{ measured(sortBy: "count") { edges { cursor } } }`)["measured"].(map[string]any)
-	var keys []string
-	for _, e := range conn["edges"].([]any) {
-		decoded, err := base64.StdEncoding.DecodeString(e.(map[string]any)["cursor"].(string))
-		require.NoError(t, err)
-		keys = append(keys, string(decoded))
-	}
-	require.Equal(t, []string{"d", "a", "b", "c"}, keys)
-}
-
 // TestConnectionArgsReachTheResolver checks that a connection's own arguments
 // sit alongside the pagination ones rather than replacing them.
 func TestConnectionArgsReachTheResolver(t *testing.T) {
@@ -291,7 +197,7 @@ func TestConnectionArgumentNameClashIsReported(t *testing.T) {
 	})
 
 	_, err := b.Build()
-	require.ErrorContains(t, err, "the argument First is already a connection argument")
+	require.ErrorContains(t, err, "First is already a connection argument")
 }
 
 // TestNegativePageSizeIsAClientError checks the specification's requirement

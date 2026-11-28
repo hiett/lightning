@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"reflect"
-	"sort"
 
 	"github.com/hiett/lightning/graphql"
 )
@@ -232,15 +231,7 @@ func (b *Builder) buildObject(decl *typeDecl) (graphql.Type, error) {
 			return nil, fmt.Errorf("%s declares the field %s twice", decl.name, field.name)
 		}
 		object.Fields[field.name] = built
-		if field.sortable {
-			decl.sortable = append(decl.sortable, field.name)
-		}
-		if field.filterable {
-			decl.filterable = append(decl.filterable, field.name)
-		}
 	}
-	sort.Strings(decl.sortable)
-	sort.Strings(decl.filterable)
 
 	if len(object.Fields) == 0 {
 		return nil, fmt.Errorf("%s has no fields; a GraphQL type needs at least one", decl.name)
@@ -269,7 +260,7 @@ func (b *Builder) structFields(decl *typeDecl, goType reflect.Type, at []int) ([
 	for i := 0; i < goType.NumField(); i++ {
 		field := goType.Field(i)
 
-		if isMarkerField(field) {
+		if isMeta(field) {
 			continue
 		}
 		// Unexported fields are not part of the type's public shape.
@@ -280,10 +271,7 @@ func (b *Builder) structFields(decl *typeDecl, goType reflect.Type, at []int) ([
 			continue
 		}
 
-		docs, err := readFieldDocs(field)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", decl.name, err)
-		}
+		docs := readFieldDocs(field)
 		if docs.skip {
 			continue
 		}
@@ -309,8 +297,6 @@ func (b *Builder) structFields(decl *typeDecl, goType reflect.Type, at []int) ([
 			description: docs.description,
 			deprecated:  docs.deprecated,
 			goResult:    field.Type,
-			sortable:    docs.sortable,
-			filterable:  docs.filterable,
 			source:      fmt.Sprintf("%s.%s", typeName(goType), field.Name),
 			meta:        map[string]any{},
 			resolve: func(ctx context.Context, source, _ any, _ *graphql.SelectionSet) (any, error) {

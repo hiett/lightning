@@ -118,8 +118,9 @@ func Plugin(options ...Option) *Relay {
 	r := &Relay{
 		codec:       Base64Codec{},
 		maxPageSize: 500,
-		nodes:       map[reflect.Type]*nodeType{},
-		byName:      map[string]*nodeType{},
+		nodes:           map[reflect.Type]*nodeType{},
+		byName:          map[string]*nodeType{},
+		connectionTypes: map[string]graphql.Type{},
 	}
 	for _, option := range options {
 		option(r)
@@ -149,16 +150,7 @@ func (r *Relay) Install(b *lightning.Builder) error {
 			return GID{Type: typeName, Local: local}, nil
 		})
 
-	// Declared here rather than where a sorted connection is: a schema has one
-	// SortOrder however many sorted connections it has. It is printed only if
-	// something reaches it, so a schema with nothing sortable never mentions it.
 	r.claimTypedIDs(b)
-
-	lightning.Enum(b, "SortOrder", map[string]SortOrder{
-		"asc":  Ascending,
-		"desc": Descending,
-	}).Describe("Which way round a sorted list runs.")
-
 	return nil
 }
 

@@ -50,14 +50,11 @@ func (b *Builder) buildArguments(goType reflect.Type, at string) (map[string]gra
 
 	for i := 0; i < goType.NumField(); i++ {
 		field := goType.Field(i)
-		if isMarkerField(field) || field.PkgPath != "" {
+		if isMeta(field) || field.PkgPath != "" {
 			continue
 		}
 
-		docs, err := readFieldDocs(field)
-		if err != nil {
-			return nil, nil, nil, fmt.Errorf("%s: %w", at, err)
-		}
+		docs := readFieldDocs(field)
 		if docs.skip {
 			continue
 		}
@@ -245,7 +242,7 @@ func (b *Builder) declareInputTypes(goType reflect.Type) {
 
 	for i := 0; i < goType.NumField(); i++ {
 		field := goType.Field(i)
-		if isMarkerField(field) || field.PkgPath != "" {
+		if isMeta(field) || field.PkgPath != "" {
 			continue
 		}
 		b.declareInputTypes(field.Type)

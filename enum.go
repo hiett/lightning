@@ -139,14 +139,11 @@ func (b *Builder) buildInput(decl *typeDecl) (graphql.Type, error) {
 	goType := decl.goType
 	for i := 0; i < goType.NumField(); i++ {
 		field := goType.Field(i)
-		if isMarkerField(field) || field.PkgPath != "" {
+		if isMeta(field) || field.PkgPath != "" {
 			continue
 		}
 
-		docs, err := readFieldDocs(field)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", decl.name, err)
-		}
+		docs := readFieldDocs(field)
 		if docs.skip {
 			continue
 		}
