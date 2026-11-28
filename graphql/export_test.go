@@ -24,7 +24,6 @@ var (
 	Parse                   = parse
 	MustParse               = mustParse
 	ParseOperation          = parseOperation
-	PrepareQuery            = prepareQuery
 	Execute                 = execute
 	FlattenAll              = flattenAll
 	ASTSchema               = buildASTSchema
@@ -81,7 +80,7 @@ func (s *Snapshotter) SnapshotQuery(name, source string, opts ...SnapshotOption)
 	}
 
 	q := mustParse(source, nil)
-	err := prepareQuery(context.Background(), s.schema.Query, q.SelectionSet)
+	err := prepare(s.schema.Query, q.SelectionSet)
 	if err != nil && recordError {
 		s.Snapshot(name, struct{ Error string }{err.Error()})
 		return
@@ -96,4 +95,8 @@ func (s *Snapshotter) SnapshotQuery(name, source string, opts ...SnapshotOption)
 	}
 	require.NoError(s.t, err)
 	s.Snapshot(name, output)
+}
+
+func PrepareQuery(_ context.Context, typ Type, set *SelectionSet) error {
+	return prepare(typ, set)
 }

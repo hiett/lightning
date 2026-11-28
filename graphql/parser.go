@@ -23,18 +23,13 @@ type selectionSet struct {
 type selection struct {
 	Name         string
 	Alias        string
-	Args         any
 	UnparsedArgs map[string]any
 	SelectionSet *selectionSet
 	Directives   []*directive
 
-	parsed     bool
 	argsByType map[string]any
 }
 
-// setArgsFor records arguments parsed for one object type. A selection on an
-// interface is parsed once per implementation, since each has its own Go
-// argument struct.
 func (s *selection) setArgsFor(typeName string, args any) {
 	if s.argsByType == nil {
 		s.argsByType = map[string]any{}
@@ -43,10 +38,7 @@ func (s *selection) setArgsFor(typeName string, args any) {
 }
 
 func (s *selection) argsFor(typeName string) any {
-	if args, ok := s.argsByType[typeName]; ok {
-		return args
-	}
-	return s.Args
+	return s.argsByType[typeName]
 }
 
 type fragment struct {

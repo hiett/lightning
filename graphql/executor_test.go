@@ -191,17 +191,11 @@ func TestRepeatedFragment(t *testing.T) {
 }
 
 func TestFlatten(t *testing.T) {
-	type Args struct {
-		Value int
-	}
 	result, err := graphql.FlattenAll(&graphql.SelectionSet{
 		Selections: []*graphql.Selection{
 			{
 				Name:  "a",
 				Alias: "b",
-				Args: &Args{
-					Value: 2,
-				},
 				SelectionSet: &graphql.SelectionSet{
 					Selections: []*graphql.Selection{{
 						Name:         "foo",
@@ -212,9 +206,6 @@ func TestFlatten(t *testing.T) {
 			{
 				Name:  "a",
 				Alias: "b",
-				Args: &Args{
-					Value: 2,
-				},
 				SelectionSet: &graphql.SelectionSet{
 					Selections: []*graphql.Selection{{
 						Name:         "foo",
@@ -231,9 +222,6 @@ func TestFlatten(t *testing.T) {
 			{
 				Name:  "a",
 				Alias: "b",
-				Args: &Args{
-					Value: 2,
-				},
 				SelectionSet: &graphql.SelectionSet{
 					// Flatten needs to be run on every level. On a subsequent run,
 					// these foo's would also get flattened.
@@ -249,56 +237,6 @@ func TestFlatten(t *testing.T) {
 		}, result,
 	)
 }
-
-/*
-func TestMissingField(t *testing.T) {
-	q := MustParse(`
-		{
-			unknown
-		}
-	`, map[string]interface{}{})
-
-	if err := PrepareQuery(query, q); err == nil {
-		t.Error("expected error")
-	}
-}
-
-func TestMissingSelectors(t *testing.T) {
-	q := MustParse(`
-		{
-			nested
-		}
-	`, map[string]interface{}{})
-
-	if err := PrepareQuery(query, q); err == nil {
-		t.Error("expected error")
-	}
-}
-
-func TestUnwantedSelectors(t *testing.T) {
-	q := MustParse(`
-		{
-			bar { bar }
-		}
-	`, map[string]interface{}{})
-
-	if err := PrepareQuery(query, q); err == nil {
-		t.Error("expected error")
-	}
-}
-
-func TestBadArgs(t *testing.T) {
-	q := MustParse(`
-		{
-			sum(a: "123", b: 4)
-		}
-	`, map[string]interface{}{})
-
-	if err := PrepareQuery(query, q); err == nil {
-		t.Error("expected error")
-	}
-}
-*/
 
 func TestError(t *testing.T) {
 	query := makeQuery(nil)

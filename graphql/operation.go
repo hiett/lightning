@@ -50,7 +50,7 @@ func (s *Schema) Prepare(req Request) (*Operation, error) {
 	default:
 		op.root = s.Query
 	}
-	if err := prepareQuery(context.Background(), op.root, query.SelectionSet); err != nil {
+	if err := prepare(op.root, query.SelectionSet); err != nil {
 		return nil, err
 	}
 	return op, nil
